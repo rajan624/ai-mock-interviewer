@@ -1,0 +1,106 @@
+[
+ {"id":"dbms-1","topic":"DBMS","level":"junior","q":"Database index kya hota hai aur ye query fast kaise karta hai?","points":[
+   {"p":"Index ek alag data structure hai (usually B-tree) jo rows ko jaldi dhoondhne deta hai","k":["b-tree","btree","b tree","data structure","tree"]},
+   {"p":"Full table scan ki jagah log(n) lookup","k":["full table scan","full scan","log n","logn","log(n)","scan"]},
+   {"p":"Writes slow hote hain aur storage lagta hai","k":["write","insert","storage","space","slow"]}]},
+ {"id":"dbms-2","topic":"DBMS","level":"mid","q":"ACID properties explain karo, ek example ke saath.","points":[
+   {"p":"Atomicity: ya to poora transaction ya kuch nahi","k":["atomic","all or nothing","rollback"]},
+   {"p":"Consistency: constraints valid rehte hain","k":["consisten","constraint","valid state"]},
+   {"p":"Isolation: concurrent transactions ek dusre ko affect nahi karte","k":["isolat","concurrent"]},
+   {"p":"Durability: commit ke baad data crash mein bhi safe","k":["durab","crash","commit","wal","log"]}]},
+ {"id":"dbms-3","topic":"DBMS","level":"mid","q":"Isolation levels kaunse hain aur dirty read, non-repeatable read, phantom read kya hote hain?","points":[
+   {"p":"Read uncommitted, read committed, repeatable read, serializable","k":["read committed","repeatable read","serializable","uncommitted"]},
+   {"p":"Dirty read: uncommitted data padhna","k":["dirty"]},
+   {"p":"Non-repeatable read: same row do baar padhne pe alag value","k":["non-repeatable","non repeatable","same row"]},
+   {"p":"Phantom: same query pe nayi rows aa jaana","k":["phantom","new rows","naye rows","nayi rows"]}]},
+ {"id":"dbms-4","topic":"DBMS","level":"junior","q":"Normalization kya hai? 1NF, 2NF, 3NF short mein batao.","points":[
+   {"p":"Redundancy aur anomalies kam karna","k":["redundan","duplicate","anomal"]},
+   {"p":"1NF: atomic values, no repeating groups","k":["1nf","atomic"]},
+   {"p":"2NF: partial dependency nahi","k":["2nf","partial"]},
+   {"p":"3NF: transitive dependency nahi","k":["3nf","transitive"]}]},
+ {"id":"dbms-5","topic":"DBMS","level":"senior","q":"N+1 query problem kya hai aur ORM mein ise kaise fix karte ho?","points":[
+   {"p":"Ek query list ke liye, phir har item ke liye alag query","k":["n+1","har item","each item","loop","per row"]},
+   {"p":"Eager loading / join / select_related / prefetch_related","k":["select_related","prefetch","eager","join","joinedload","selectinload"]},
+   {"p":"Query logging ya profiling se detect karna","k":["log","debug toolbar","profil","explain","count"]}]},
+ {"id":"os-1","topic":"OS","level":"junior","q":"Process aur thread mein kya difference hai?","points":[
+   {"p":"Process ka apna memory space, threads memory share karte hain","k":["memory","address space","share"]},
+   {"p":"Thread lightweight, context switch sasta","k":["lightweight","context switch","cheap","sasta"]},
+   {"p":"Ek thread crash pura process gira sakta hai / isolation","k":["crash","isolat"]}]},
+ {"id":"os-2","topic":"OS","level":"mid","q":"Deadlock kya hai? Uski chaar conditions aur bachne ke tarike batao.","points":[
+   {"p":"Do ya zyada processes ek dusre ke resource ka wait karte hain","k":["wait","circular","ek dusre","each other"]},
+   {"p":"Mutual exclusion, hold and wait, no preemption, circular wait","k":["mutual exclusion","hold and wait","preemption","circular wait"]},
+   {"p":"Prevention: lock ordering, timeout, ek condition todna","k":["order","timeout","prevent","avoid","banker"]}]},
+ {"id":"os-3","topic":"OS","level":"mid","q":"Virtual memory aur paging kaise kaam karte hain?","points":[
+   {"p":"Har process ko lagta hai uske paas poori memory hai, address translation","k":["virtual address","translation","illusion","address"]},
+   {"p":"Memory pages/frames mein, page table mapping","k":["page table","frame","page"]},
+   {"p":"Page fault pe disk se load, swap","k":["page fault","swap","disk"]},
+   {"p":"TLB caching","k":["tlb"]}]},
+ {"id":"os-4","topic":"OS","level":"senior","q":"Python mein GIL kya hai aur CPU-bound vs IO-bound kaam pe kya asar hai?","points":[
+   {"p":"Global Interpreter Lock: ek time pe ek thread Python bytecode chalata hai","k":["global interpreter lock","ek thread","one thread","bytecode"]},
+   {"p":"IO-bound mein threads/async theek, kyunki IO pe GIL release","k":["io","async","release"]},
+   {"p":"CPU-bound ke liye multiprocessing ya C extensions","k":["multiprocess","process pool","c extension","numpy"]}]},
+ {"id":"os-5","topic":"OS","level":"junior","q":"Mutex aur semaphore mein kya fark hai?","points":[
+   {"p":"Mutex ek time pe ek owner, lock/unlock same thread","k":["ek","one","owner","lock"]},
+   {"p":"Semaphore ek counter, N threads allow","k":["counter","count","n threads","multiple"]},
+   {"p":"Use case: semaphore se connection pool/rate limit","k":["pool","limit"]}]},
+ {"id":"cn-1","topic":"CN","level":"junior","q":"TCP aur UDP mein kya difference hai? Kab kaunsa use karoge?","points":[
+   {"p":"TCP connection-oriented, reliable, ordered","k":["connection","reliable","order","handshake"]},
+   {"p":"UDP connectionless, fast, no guarantee","k":["connectionless","fast","no guarantee","loss"]},
+   {"p":"Examples: TCP web/DB, UDP video call/DNS/gaming","k":["video","dns","gaming","stream","voice","http"]}]},
+ {"id":"cn-2","topic":"CN","level":"mid","q":"Browser mein URL daalne se page dikhne tak kya-kya hota hai?","points":[
+   {"p":"DNS resolution","k":["dns"]},
+   {"p":"TCP handshake aur TLS handshake","k":["tcp","handshake","tls","ssl"]},
+   {"p":"HTTP request, server response","k":["http","request","response"]},
+   {"p":"Browser HTML parse, CSS/JS load, render","k":["render","parse","dom","html"]}]},
+ {"id":"cn-3","topic":"CN","level":"mid","q":"HTTPS kaise secure hota hai? TLS handshake simple mein samjhao.","points":[
+   {"p":"Certificate se server ki identity verify (CA)","k":["certificate","ca","identity"]},
+   {"p":"Asymmetric crypto se key exchange","k":["asymmetric","public key","key exchange","diffie"]},
+   {"p":"Phir symmetric key se fast encryption","k":["symmetric","session key","aes"]}]},
+ {"id":"cn-4","topic":"CN","level":"junior","q":"HTTP status codes 401, 403, 404, 429 aur 503 kab use hote hain?","points":[
+   {"p":"401 authentication nahi / invalid","k":["401","authenticat","login"]},
+   {"p":"403 authenticated par permission nahi","k":["403","permission","forbidden"]},
+   {"p":"429 rate limit","k":["429","rate","too many"]},
+   {"p":"503 service unavailable / overload","k":["503","unavailable","overload","down"]}]},
+ {"id":"cn-5","topic":"CN","level":"senior","q":"WebSocket kya hai aur HTTP polling se kab behtar hai?","points":[
+   {"p":"Ek persistent full-duplex connection","k":["persistent","full duplex","full-duplex","two way","bidirectional"]},
+   {"p":"HTTP upgrade handshake se shuru","k":["upgrade","handshake"]},
+   {"p":"Real-time, kam overhead vs polling","k":["real-time","realtime","overhead","latency","polling"]}]},
+ {"id":"oops-1","topic":"OOPS","level":"junior","q":"OOP ke 4 pillars example ke saath batao.","points":[
+   {"p":"Encapsulation","k":["encapsul"]},
+   {"p":"Abstraction","k":["abstract"]},
+   {"p":"Inheritance","k":["inherit"]},
+   {"p":"Polymorphism","k":["polymorph","overrid","overload"]}]},
+ {"id":"oops-2","topic":"OOPS","level":"mid","q":"Composition vs inheritance: kab kaunsa prefer karoge?","points":[
+   {"p":"Inheritance is-a, composition has-a","k":["is-a","is a","has-a","has a"]},
+   {"p":"Composition flexible, tight coupling kam","k":["flexib","coupling","loose"]},
+   {"p":"Deep inheritance hierarchy ke problems","k":["hierarchy","fragile","deep"]}]},
+ {"id":"oops-3","topic":"OOPS","level":"mid","q":"SOLID principles mein se koi teen explain karo.","points":[
+   {"p":"Single responsibility","k":["single responsib"]},
+   {"p":"Open/closed","k":["open closed","open/closed","open-closed","extension"]},
+   {"p":"Liskov substitution","k":["liskov","substitut"]},
+   {"p":"Interface segregation / Dependency inversion","k":["interface segregation","dependency inversion","inject"]}]},
+ {"id":"sd-1","topic":"System Design","level":"mid","q":"URL shortener design karo. Main components aur scale kaise karoge?","points":[
+   {"p":"Short code generation (base62, counter ya hash) aur collision","k":["base62","hash","counter","collision","unique"]},
+   {"p":"Database: key-value mapping","k":["database","db","key-value","key value","table"]},
+   {"p":"Cache for hot links (Redis)","k":["cache","redis"]},
+   {"p":"Redirect 301 vs 302, analytics","k":["301","302","redirect","analytics"]}]},
+ {"id":"sd-2","topic":"System Design","level":"mid","q":"Rate limiter kaise design karoge?","points":[
+   {"p":"Algorithm: token bucket / sliding window / fixed window","k":["token bucket","sliding","fixed window","leaky"]},
+   {"p":"Distributed state ke liye Redis (atomic incr/lua)","k":["redis","incr","lua","atomic"]},
+   {"p":"Per user/IP/API key limit, 429 response","k":["per user","ip","api key","429"]}]},
+ {"id":"sd-3","topic":"System Design","level":"senior","q":"Background jobs ke liye queue (Celery/Redis) use karte waqt failures aur retries kaise handle karoge?","points":[
+   {"p":"Retries with exponential backoff","k":["retry","retries","backoff","exponential"]},
+   {"p":"Idempotent tasks taaki duplicate safe ho","k":["idempoten","duplicate"]},
+   {"p":"Dead letter queue / failed jobs monitoring","k":["dead letter","dlq","monitor","alert"]},
+   {"p":"Ack late / visibility timeout","k":["ack","visibility","timeout"]}]},
+ {"id":"sd-4","topic":"System Design","level":"senior","q":"Caching strategy: cache-aside, write-through aur invalidation ke problems batao.","points":[
+   {"p":"Cache-aside: miss pe DB se load karke cache set","k":["cache-aside","cache aside","lazy","miss"]},
+   {"p":"Write-through: write ke saath cache update","k":["write-through","write through"]},
+   {"p":"Invalidation/TTL aur stale data","k":["invalidat","ttl","stale","expire"]},
+   {"p":"Thundering herd / stampede","k":["thundering","stampede","herd"]}]},
+ {"id":"sd-5","topic":"System Design","level":"mid","q":"Ek API jo 100 ms se 2 second slow ho gayi hai, tum kaise debug karoge?","points":[
+   {"p":"Metrics/logs se pata karo kab se aur kis endpoint pe","k":["metric","log","monitor","apm","grafana"]},
+   {"p":"DB slow queries, EXPLAIN, missing index","k":["explain","index","slow query","query"]},
+   {"p":"External calls, N+1, locks, resource saturation","k":["external","n+1","lock","cpu","memory","connection pool"]},
+   {"p":"Recent deploy/change check karna","k":["deploy","change","release","commit"]}]}
+]

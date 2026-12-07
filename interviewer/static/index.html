@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Mock Interviewer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#101828;--muted:#667085;--line:#e4e7ec;--brand:#3538cd;--good:#067647;--bad:#b42318}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:820px;margin:0 auto;padding:24px 16px}
+  h1{font-size:22px;margin:0 0 4px}p.sub{color:var(--muted);margin:0 0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  input,select,textarea,button{font:inherit}input,select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+  button{border:0;border-radius:8px;padding:9px 14px;background:var(--brand);color:#fff;cursor:pointer}
+  button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row>button{flex:0 0 auto}
+  .chips label{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:5px 12px;margin:4px 4px 0 0;cursor:pointer}
+  .chips input{width:auto}
+  #log{height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:4px}
+  .msg{max-width:85%;padding:10px 12px;border-radius:12px;line-height:1.45;white-space:pre-wrap}
+  .ai{background:#eef4ff;align-self:flex-start}.me{background:#f2f4f7;align-self:flex-end}
+  .meta{font-size:12px;color:var(--muted);margin-bottom:2px}
+  .bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brand)}
+  .hidden{display:none}.mic-on{background:var(--bad)}small{color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+</style>
+</head>
+<body><main>
+<h1>AI Mock Interviewer</h1>
+<p class="sub">Hinglish mein bolo ya likho. DBMS, OS, CN, OOPS, System Design. Follow-up sawaal aur scorecard ke saath.</p>
+
+<section id="auth" class="card">
+  <div class="row"><input id="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (8+ chars)"></div>
+  <div class="row" style="margin-top:8px"><button id="loginBtn">Login</button><button id="regBtn" class="ghost">Register</button><small id="authMsg"></small></div>
+</section>
+
+<section id="setup" class="card hidden">
+  <b>Topics</b><div id="topics" class="chips"></div>
+  <div class="row" style="margin-top:12px">
+    <label>Level <select id="level"></select></label>
+    <label>Questions <select id="num"><option>3</option><option selected>5</option><option>8</option></select></label>
+    <label>Mic language <select id="lang"><option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option></select></label>
+  </div>
+  <div class="row" style="margin-top:12px"><label class="chips"><label><input type="checkbox" id="tts" checked> Interviewer bole (voice)</label></label><button id="startBtn">Interview shuru karo</button></div>
+  <small id="llmMode"></small>
+</section>
+
+<section id="room" class="card hidden">
+  <div class="row"><b id="progress"></b><button id="skipBtn" class="ghost">Skip</button><button id="endBtn" class="ghost">End</button></div>
+  <div id="log"></div>
+  <div class="row" style="margin-top:10px">
+    <textarea id="answer" rows="3" placeholder="Jawab likho, ya mic dabao aur bolo..."></textarea>
+  </div>
+  <div class="row" style="margin-top:8px"><button id="micBtn" class="ghost">🎤 Bolo</button><button id="sendBtn">Bhejo</button><small id="micMsg"></small></div>
+</section>
+
+<section id="score" class="card hidden"></section>
+<section id="hist" class="card hidden"><b>Pichle interviews</b><table id="histTable"></table></section>
+
+<script>
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem("token"), ws = null, sessionId = null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {...(opts.headers || {}), ...(token ? {Authorization: "Bearer " + token} : {})}});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+async function auth(kind) {
+  try {
+    const email = $("email").value, password = $("pw").value;
+    const res = kind === "register"
+      ? await api("/api/register", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({email, password})})
+      : await api("/api/login", {method: "POST", body: new URLSearchParams({username: email, password})});
+    token = res.access_token; localStorage.setItem("token", token); showSetup();
+  } catch (e) { $("authMsg").textContent = e.message; }
+}
+$("loginBtn").onclick = () => auth("login"); $("regBtn").onclick = () => auth("register");
+
+async function showSetup() {
+  $("auth").classList.add("hidden"); $("setup").classList.remove("hidden");
+  const t = await api("/api/topics");
+  $("topics").innerHTML = t.topics.map(x => `<label><input type="checkbox" value="${x}" checked>${x}</label>`).join("");
+  $("level").innerHTML = t.levels.map(l => `<option ${l === "mid" ? "selected" : ""}>${l}</option>`).join("");
+  const h = await fetch("/health").then(r => r.json());
+  $("llmMode").textContent = h.llm === "gemini" ? "AI evaluation: Gemini" : "AI evaluation: offline keyword mode (GEMINI_API_KEY set nahi hai)";
+  loadHistory();
+}
+async function loadHistory() {
+  try {
+    const rows = await api("/api/interviews");
+    if (!rows.length) return;
+    $("hist").classList.remove("hidden");
+    $("histTable").innerHTML = "<tr><th>Date</th><th>Topics</th><th>Level</th><th>Score</th></tr>" +
+      rows.map(r => `<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${r.topics.join(", ")}</td><td>${r.level}</td><td>${r.overall}/10</td></tr>`).join("");
+  } catch (e) { if (String(e).includes("Invalid")) { localStorage.removeItem("token"); location.reload(); } }
+}
+
+function add(cls, text, meta) {
+  const d = document.createElement("div"); d.className = "msg " + cls;
+  d.innerHTML = (meta ? `<div class="meta">${meta}</div>` : "") + text.replace(/</g, "&lt;");
+  $("log").appendChild(d); $("log").scrollTop = 1e9; return d;
+}
+function speak(text) {
+  if (!$("tts").checked || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text); u.lang = "en-IN"; u.rate = 1.0;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+let thinking = null;
+function onMsg(m) {
+  if (thinking) { thinking.remove(); thinking = null; }
+  if (m.type === "session") sessionId = m.id;
+  else if (m.type === "say") { add("ai", m.text); speak(m.text); }
+  else if (m.type === "question") {
+    $("progress").textContent = `Sawaal ${m.index}/${m.total} · ${m.topic}`;
+    add("ai", m.text, m.follow_up ? "Follow-up" : m.topic); speak(m.text); setBusy(false);
+  }
+  else if (m.type === "thinking") { thinking = add("ai", "…", "soch raha hoon"); }
+  else if (m.type === "scorecard") showScore(m.data);
+  else if (m.type === "error") add("ai", "⚠ " + m.text);
+}
+function connect(onOpen) {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws/interview?token=${token}` + (sessionId ? `&session=${sessionId}` : ""));
+  ws.onmessage = e => onMsg(JSON.parse(e.data));
+  ws.onopen = onOpen || null;
+  ws.onclose = e => { if (sessionId && e.code !== 4401) setTimeout(() => connect(), 1500); }; // auto-resume
+}
+$("startBtn").onclick = () => {
+  const topics = [...document.querySelectorAll("#topics input:checked")].map(i => i.value);
+  $("setup").classList.add("hidden"); $("score").classList.add("hidden"); $("room").classList.remove("hidden"); $("log").innerHTML = "";
+  sessionId = null;
+  connect(() => ws.send(JSON.stringify({type: "start", topics, level: $("level").value, num_questions: +$("num").value})));
+};
+function setBusy(b) { $("sendBtn").disabled = b; $("skipBtn").disabled = b; }
+$("sendBtn").onclick = () => {
+  const text = $("answer").value.trim(); if (!text) return;
+  add("me", text); $("answer").value = ""; setBusy(true); ws.send(JSON.stringify({type: "answer", text}));
+};
+$("answer").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("sendBtn").click(); });
+$("skipBtn").onclick = () => ws.send(JSON.stringify({type: "skip"}));
+$("endBtn").onclick = () => ws.send(JSON.stringify({type: "end"}));
+
+// Speech-to-text (Chrome/Edge). Text box always works as fallback.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, listening = false;
+if (!SR) { $("micBtn").disabled = true; $("micMsg").textContent = "Is browser mein mic support nahi, Chrome use karo"; }
+$("micBtn").onclick = () => {
+  if (listening) { rec.stop(); return; }
+  rec = new SR(); rec.lang = $("lang").value; rec.continuous = true; rec.interimResults = true;
+  const base = $("answer").value;
+  rec.onresult = e => { $("answer").value = base + " " + [...e.results].map(r => r[0].transcript).join(" "); };
+  rec.onend = () => { listening = false; $("micBtn").classList.remove("mic-on"); $("micBtn").textContent = "🎤 Bolo"; };
+  rec.onerror = e => { $("micMsg").textContent = "Mic error: " + e.error; };
+  speechSynthesis && speechSynthesis.cancel();
+  rec.start(); listening = true; $("micBtn").classList.add("mic-on"); $("micBtn").textContent = "■ Ruko";
+};
+
+function showScore(s) {
+  sessionId = null; $("room").classList.add("hidden");
+  const bars = Object.entries(s.topics).map(([t, v]) =>
+    `<div style="margin:6px 0"><div class="row"><span>${t}</span><b style="flex:0">${v}/10</b></div><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join("");
+  const qs = s.questions.map(q => `<tr><td>${q.question}</td><td><b>${q.score}</b>/10</td><td>${q.feedback}${q.missed.length ? "<br><small>Miss: " + q.missed.join("; ") + "</small>" : ""}</td></tr>`).join("");
+  $("score").innerHTML = `<h2 style="margin-top:0">Scorecard: ${s.overall}/10</h2>
+    <p>Sabse strong: <b>${s.strongest}</b> · Sabse kamzor: <b>${s.weakest}</b></p>${bars}
+    <h3>Har sawaal</h3><table><tr><th>Sawaal</th><th>Score</th><th>Feedback</th></tr>${qs}</table>
+    <h3>Padhne ki list</h3><ul>${s.study_list.map(x => `<li>${x}</li>`).join("") || "<li>Sab cover hua!</li>"}</ul>
+    <button onclick="location.reload()">Naya interview</button>`;
+  $("score").classList.remove("hidden"); loadHistory();
+}
+if (token) showSetup();
+</script>
+</main></body></html>

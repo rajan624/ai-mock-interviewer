@@ -1,10 +1,10 @@
 """Interview state machine, shaped like a real interview:
 
-  greeting + "apne baare mein batao" (intro)
+  greeting + "tell me about yourself" (intro)
     -> ask for resume (upload / link / paste, or skip)
     -> questions on the resume's projects (resume)
     -> core-subject questions from the bank (tech)
-    -> "aapke koi sawaal?" (candidate_q) -> closing -> scorecard
+    -> "any questions for us?" (candidate_q) -> closing -> scorecard
 
 Time-boxed: the user picks 10/15/30/45 minutes; each phase gets a share of the time and the engine
 moves on when a phase runs out. Every answer gets at most `max_follow_ups` follow-ups.
@@ -23,11 +23,13 @@ from interviewer.resume import project_lines
 PHASE_END = {"intro": 0.15, "resume": 0.45, "tech": 0.88, "candidate_q": 1.0}
 
 
-def new_state(duration_min: int, topics: list[str], level: str, candidate: str, now: float | None = None) -> dict:
+def new_state(duration_min: int, topics: list[str], level: str, candidate: str, now: float | None = None,
+              interviewer: str | None = None) -> dict:
     n_tech = max(2, duration_min // 4)
     return {
         "duration_min": duration_min, "topics": topics, "level": level, "candidate": candidate or "Candidate",
         "started": now or time.time(), "phase": "intro", "done": False,
+        "interviewer": interviewer or get_settings().interviewer_name,
         "resume_text": None, "resume_asked": [], "resume_target": max(1, round(duration_min / 12)),
         "tech_qids": pick(topics, level, n_tech), "tech_idx": 0,
         "current": None, "results": [], "transcript": [],
@@ -59,12 +61,11 @@ def _ask(state, kind, prompt, qid=None, spoken=None):
 # ---------- planning: what comes next ----------
 def _next_item(state, now) -> dict:
     """Pure: decides the next item without changing state. Returns {kind, prompt?, qid?, plan}."""
-    s = get_settings()
     frac = _elapsed_frac(state, now)
     cur = state["current"]["kind"] if state["current"] else None
     if cur == "intro":
         return {"kind": "resume_request",
-                "prompt": "Thanks! Ab kya aap apna resume share kar sakte hain? PDF upload, link, ya text paste, jo aasaan ho.",
+                "prompt": "Thanks! Could you share your resume now? Upload a PDF, send a link or paste the text, whichever is easiest.",
                 "plan": "Thank them for the intro and ask them to share their resume (PDF upload, link or paste)."}
     if cur in (None, "resume_request", "resume") and state["resume_text"] and frac < PHASE_END["resume"] \
             and len(state["resume_asked"]) < state["resume_target"]:
@@ -73,24 +74,23 @@ def _next_item(state, now) -> dict:
     if cur in (None, "resume_request", "resume", "tech") and state["tech_idx"] < len(state["tech_qids"]) \
             and frac < PHASE_END["tech"]:
         q = all_questions()[state["tech_qids"][state["tech_idx"]]]
-        intro = "Ab thode core concepts pe chalte hain. " if cur != "tech" else ""
+        intro = "Let's move on to some core concepts. " if cur != "tech" else ""
         return {"kind": "tech", "qid": q["id"], "prompt": q["q"],
                 "plan": f"{'Transition to core CS questions. ' if cur != 'tech' else ''}Ask this question in your own words: \"{q['q']}\"",
                 "template": intro + q["q"]}
     if cur != "candidate_q":
-        return {"kind": "candidate_q", "prompt": "Mere taraf se itna hi. Aapke koi sawaal hain humse?",
+        return {"kind": "candidate_q", "prompt": "That is all from my side. Do you have any questions for us?",
                 "plan": "Wrap up the questions and ask if the candidate has any questions for you."}
     return {"kind": "close", "plan": f"Answer their question briefly and honestly (this is a practice interview, "
-                                     f"you are an AI interviewer named {s.interviewer_name}), thank them, and close warmly."}
+                                     f"you are an AI interviewer named {state['interviewer']}), thank them, and close warmly."}
 
 
 def start(state, now=None) -> list[dict]:
-    s = get_settings()
     d = state["duration_min"]
-    hello = (f"Namaste {state['candidate']}! Main {s.interviewer_name} hoon, aaj aapka {d} minute ka interview loongi. "
-             f"Pehle aapke baare mein thoda jaanenge, phir aapke resume aur projects pe baat, uske baad kuch "
-             f"{', '.join(state['topics'])} ke sawaal, aur end mein aap mujhse kuch bhi pooch sakte hain. Relax rahiye.")
-    return [_say(state, hello), _ask(state, "intro", "Chaliye shuru karte hain. Apne baare mein batayiye: experience, abhi kya kaam kar rahe hain, aur kya dhoondh rahe hain?")]
+    hello = (f"Hello {state['candidate']}! I am {state['interviewer']}, and I will be taking your {d} minute interview today. "
+             f"We will start with a bit about you, then talk about your resume and projects, then a few questions on "
+             f"{', '.join(state['topics'])}, and at the end you can ask me anything. Please relax.")
+    return [_say(state, hello), _ask(state, "intro", "Let's begin. Tell me about yourself: your experience, what you are working on now, and what you are looking for.")]
 
 
 def _commit_next(state, nxt, spoken=None, now=None) -> list[dict]:
@@ -107,8 +107,8 @@ def _commit_next(state, nxt, spoken=None, now=None) -> list[dict]:
         if not q:
             lines = [l for l in project_lines(state["resume_text"]) if l not in state["resume_asked"]]
             line = lines[0] if lines else None
-            q = (f"Aapke resume mein likha hai: \"{line}\". Isme aapka exact role kya tha, aur sabse mushkil problem kya aayi?"
-                 if line else "Apne resume ka sabse proud project batayiye. Usme aapka role aur sabse mushkil technical problem kya thi?")
+            q = (f"Your resume says: \"{line}\". What exactly was your role, and what was the hardest problem you faced?"
+                 if line else "Tell me about the project on your resume you are proudest of. What was your role and the hardest technical problem?")
             state["resume_asked"].append(line or "proud project")
         else:
             state["resume_asked"].append(q[:80])
@@ -123,7 +123,7 @@ def _commit_next(state, nxt, spoken=None, now=None) -> list[dict]:
     # close
     state["phase"] = "done"
     state["done"] = True
-    bye = spoken or "Shukriya, aapse baat karke accha laga! Aapka scorecard neeche hai. All the best!"
+    bye = spoken or "Thank you, it was great talking to you! Your scorecard is ready. All the best!"
     return [_say(state, bye), {"type": "scorecard", "data": scorecard(state, now)}]
 
 
@@ -136,10 +136,10 @@ def _fallback_eval(item) -> dict:
     if item["kind"] == "resume":
         score = 3 if words < 25 else 5 if words < 60 else 7
         weak = words < 40
-        return {"score": score, "covered": [], "feedback": f"Jawab {words} words ka tha (offline mode: depth judge nahi hui).",
+        return {"score": score, "covered": [], "feedback": f"The answer was {words} words long (offline mode: depth was not judged).",
                 "action": "follow_up" if weak else "next", "mode": "basic",
-                "say": "Thoda aur detail mein batayiye: aapne khud kya banaya, kaunsi technology, aur result kya raha?" if weak else None}
-    fb = "Intro short tha, 60-90 second ka structured intro practice karo." if words < 40 else "Intro theek tha."
+                "say": "Could you go into more detail? What did you build yourself, with which technology, and what was the result?" if weak else None}
+    fb = "The intro was short. Practise a structured 60-90 second intro." if words < 40 else "The intro was good."
     return {"score": None, "covered": [], "feedback": fb if item["kind"] == "intro" else "", "action": "next",
             "mode": "basic", "say": None}
 
@@ -147,7 +147,7 @@ def _fallback_eval(item) -> dict:
 def answer(state, text: str, now=None) -> list[dict]:
     now = now or time.time()
     if state["done"]:
-        return [{"type": "error", "text": "Interview khatam ho chuka hai."}]
+        return [{"type": "error", "text": "The interview has already ended."}]
     item = state["current"]
     if item["kind"] == "resume_request":
         # they typed instead of uploading: treat long text as the resume itself, short text as "no resume"
@@ -159,7 +159,7 @@ def answer(state, text: str, now=None) -> list[dict]:
     s = get_settings()
     nxt = _next_item(state, now)
     if minutes_left(state, now) <= 0 and item["kind"] != "candidate_q":
-        nxt = {"kind": "candidate_q", "prompt": "Time almost ho gaya hai. Aapke koi sawaal hain humse?",
+        nxt = {"kind": "candidate_q", "prompt": "We are almost out of time. Do you have any questions for us?",
                "plan": "Time is up: thank them and ask if they have any questions for you."}
     follow_left = s.max_follow_ups - item["follow_ups"] if item["kind"] in ("resume", "tech") else 0
     rubric = [p["p"] for p in all_questions()[item["qid"]]["points"]] if item["kind"] == "tech" else None
@@ -197,9 +197,9 @@ def _record(state, item, ev):
 def provide_resume(state, resume_text: str | None, now=None) -> list[dict]:
     now = now or time.time()
     if not state["current"] or state["current"]["kind"] != "resume_request":
-        return [{"type": "error", "text": "Abhi resume nahi maanga gaya."}]
+        return [{"type": "error", "text": "A resume has not been requested right now."}]
     state["resume_text"] = resume_text
-    ack = "Thanks, resume mil gaya. " if resume_text else "Koi baat nahi, bina resume ke aage badhte hain. "
+    ack = "Thanks, I have your resume. " if resume_text else "No problem, let's continue without it. "
     msgs = _commit_next(state, _next_item(state, now), None, now)
     for m in msgs:
         if m["type"] == "question":
@@ -217,7 +217,7 @@ def skip(state, now=None) -> list[dict]:
     if item["kind"] == "resume_request":
         return provide_resume(state, None, now)
     if item["kind"] in ("resume", "tech"):
-        _record(state, item, {"score": 0, "feedback": "Skip kiya.", "mode": "skip"})
+        _record(state, item, {"score": 0, "feedback": "Skipped.", "mode": "skip"})
     return _commit_next(state, _next_item(state, now), None, now)
 
 
@@ -241,7 +241,7 @@ def scorecard(state, now=None) -> dict:
     return {
         "overall": round(sum(r["score"] for r in scored) / len(scored), 1) if scored else 0,
         "topics": topics,
-        "communication": intro["feedback"] if intro else "Intro nahi hua.",
+        "communication": intro["feedback"] if intro else "There was no intro.",
         "resume_discussed": bool(state["resume_text"]),
         "questions": [{"kind": r["kind"], "question": r["prompt"], "score": r["score"], "feedback": r["feedback"],
                        "missed": r["missed"], "mode": r["mode"]} for r in res],

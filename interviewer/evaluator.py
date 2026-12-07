@@ -1,14 +1,14 @@
 """Scores an answer against the question's key points.
 
-Gemini mode: the LLM judges which key points the candidate covered (semantic, handles Hinglish),
-gives a 0-10 score, a short Hinglish feedback line and an optional follow-up question.
+Gemini mode: the LLM judges which key points the candidate covered (semantic),
+gives a 0-10 score, a short feedback line and an optional follow-up question.
 Offline mode (no key / LLM error): keyword matching on each key point. Less smart, fully
 deterministic, so tests and demos run without any API.
 """
 from interviewer.llm import gemini_json
 
-PROMPT = """You are a friendly but strict senior engineer taking a technical interview in Hinglish
-(Hindi in Latin script mixed with English, like Indian developers speak).
+PROMPT = """You are a friendly but strict senior engineer taking a technical interview in English.
+Write all text in simple English.
 
 Question: {q}
 Key points a good answer covers (indexed):
@@ -20,8 +20,8 @@ Candidate's answer(s) so far for this question:
 Return ONLY JSON:
 {{"covered": [indices of key points clearly covered],
   "score": integer 0-10 (technical correctness + coverage; wrong statements reduce it),
-  "feedback": "one short Hinglish line: what was good, what was missing",
-  "follow_up": "one short Hinglish follow-up question that probes the biggest gap WITHOUT revealing the answer, or null if the answer is already strong"}}"""
+  "feedback": "one short English line: what was good, what was missing",
+  "follow_up": "one short English follow-up question that probes the biggest gap WITHOUT revealing the answer, or null if the answer is already strong"}}"""
 
 
 def _keyword_eval(question: dict, answers: list[str]) -> dict:
@@ -34,8 +34,8 @@ def _keyword_eval(question: dict, answers: list[str]) -> dict:
     missed = [question["points"][i]["p"] for i in range(n) if i not in covered]
     follow = None
     if missed and score < 8:
-        follow = "Theek hai. Isme koi important point abhi miss ho raha hai, thoda aur detail mein ek example ke saath samjhao?"
-    feedback = "Accha jawab, main points cover hue." if not missed else f"{len(covered)}/{n} key points cover hue."
+        follow = "Okay. An important point is still missing. Could you explain in more detail with an example?"
+    feedback = "Good answer, the main points were covered." if not missed else f"{len(covered)}/{n} key points covered."
     return {"covered": covered, "score": score, "feedback": feedback, "follow_up": follow, "mode": "keywords"}
 
 

@@ -28,3 +28,7 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# interviewer photos and video loops stay local
+interviewer/static/avatar/*
+!interviewer/static/avatar/README.md

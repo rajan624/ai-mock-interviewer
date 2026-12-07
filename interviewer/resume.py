@@ -38,15 +38,15 @@ def from_pdf(data: bytes) -> str:
         reader = PdfReader(io.BytesIO(data))
         text = "\n".join((p.extract_text() or "") for p in reader.pages[:6])
     except Exception as exc:  # noqa: BLE001
-        raise ResumeError("PDF padh nahi paaye. Text paste kar do.") from exc
+        raise ResumeError("Could not read the PDF. Please paste the text instead.") from exc
     if len(text.strip()) < 50:
-        raise ResumeError("PDF mein text nahi mila (scanned image?). Text paste kar do.")
+        raise ResumeError("No text found in the PDF (scanned image?). Please paste the text instead.")
     return scrub(text)
 
 
 def from_text(text: str) -> str:
     if len(text.strip()) < 50:
-        raise ResumeError("Resume text bahut chhota hai.")
+        raise ResumeError("The resume text is too short.")
     return scrub(text)
 
 
@@ -73,9 +73,9 @@ def from_link(url: str, max_bytes: int, transport=None) -> str:
     url = normalise_link(url.strip())
     p = urlparse(url)
     if p.scheme != "https" or not p.hostname:
-        raise ResumeError("Sirf https link chalega.")
+        raise ResumeError("Only https links are supported.")
     if transport is None and not _public_host(p.hostname):
-        raise ResumeError("Ye link allowed nahi hai.")
+        raise ResumeError("This link is not allowed.")
     try:
         # follow_redirects off: a redirect could point to an internal address
         with httpx.Client(timeout=10, follow_redirects=False, transport=transport) as c:
@@ -84,28 +84,28 @@ def from_link(url: str, max_bytes: int, transport=None) -> str:
             while r.is_redirect and hops < 3:
                 nxt = urlparse(str(r.next_request.url))
                 if nxt.scheme != "https" or (transport is None and not _public_host(nxt.hostname or "")):
-                    raise ResumeError("Link redirect allowed nahi hai.")
+                    raise ResumeError("This link redirect is not allowed.")
                 r = c.get(str(r.next_request.url))
                 hops += 1
     except httpx.HTTPError as exc:
-        raise ResumeError("Link khul nahi paaya. File public hai?") from exc
+        raise ResumeError("Could not open the link. Is the file public?") from exc
     if r.status_code != 200:
-        raise ResumeError("Link khul nahi paaya. Google Drive mein 'Anyone with the link' share karo.")
+        raise ResumeError("Could not open the link. In Google Drive, share it as 'Anyone with the link'.")
     data = r.content[: max_bytes + 1]
     if len(data) > max_bytes:
-        raise ResumeError("File bahut badi hai.")
+        raise ResumeError("The file is too large.")
     if data[:4] == b"%PDF":
         return from_pdf(data)
     ctype = r.headers.get("content-type", "")
     if "text/plain" in ctype:
         return from_text(data.decode(errors="ignore"))
-    raise ResumeError("Link se PDF nahi mila. PDF upload kar do.")
+    raise ResumeError("The link did not return a PDF. Please upload the PDF.")
 
 
 def project_lines(text: str, n: int = 4) -> list[str]:
     """Offline fallback: pick lines that look like project / work bullets."""
     lines = [l.strip(" •-*\t") for l in text.splitlines()]
-    verbs = ("built", "developed", "designed", "led", "implemented", "created", "migrated", "optimi", "banaya",
+    verbs = ("built", "developed", "designed", "led", "implemented", "created", "migrated", "optimi",
              "worked", "integrated", "automated", "reduced", "improved")
     good = [l for l in lines if 40 <= len(l) <= 220 and any(v in l.lower() for v in verbs)]
     return good[:n]

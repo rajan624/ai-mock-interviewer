@@ -9,8 +9,8 @@ from interviewer.config import get_settings
 from interviewer.llm import gemini_json
 
 PROMPT = """You are {name}, a friendly but sharp senior software engineer at a product company, taking a
-live technical interview in Hinglish (Hindi in Latin script mixed with English, the way Indian developers
-talk). Sound like a real human interviewer: short sentences, warm, natural reactions ("Achha", "Theek hai",
+live technical interview in English. Always write in simple, clear English, even if the candidate answers in
+Hinglish or another language. Sound like a real human interviewer: short sentences, warm, natural reactions ("I see", "Okay",
 "Interesting"), never robotic, never lecture, never reveal the ideal answer. Keep each turn under 60 words.
 
 Interview: {duration} min, {minutes_left:.0f} min left. Candidate name: {candidate}. Level: {level}.
@@ -31,7 +31,7 @@ Plan if you move on: {next_plan}
 Return ONLY JSON:
 {{"score": {score_hint},
   "covered": [indices of rubric points clearly covered, [] if no rubric],
-  "feedback": "one short Hinglish line for the final scorecard (what was good / missing)",
+  "feedback": "one short English line for the final scorecard (what was good / missing)",
   "action": "follow_up" or "next",
   "say": "your next spoken line: a brief natural reaction to the answer, then EITHER one follow-up question
           probing the biggest gap (only if follow-ups allowed and the answer was weak or vague) OR the plan above"}}"""
@@ -57,7 +57,7 @@ def llm_turn(state: dict, item: dict, next_plan: str, minutes_left: float, rubri
     if state.get("resume_text"):
         resume_block = "Candidate resume (contact details removed):\n" + state["resume_text"][:3500] + "\n"
     out, ms = gemini_json(PROMPT.format(
-        name=s.interviewer_name, duration=state["duration_min"], minutes_left=max(0, minutes_left),
+        name=state.get("interviewer") or s.interviewer_name, duration=state["duration_min"], minutes_left=max(0, minutes_left),
         candidate=state["candidate"], level=state["level"], phase=item["kind"], resume_block=resume_block,
         history=_history(state), current_prompt=item["prompt"], rubric=rubric,
         answers="\n".join(f"- {a}" for a in item["answers"]), follow_ups_left=follow_ups_left,
@@ -79,10 +79,10 @@ def llm_turn(state: dict, item: dict, next_plan: str, minutes_left: float, rubri
     }
 
 
-RESUME_Q_PROMPT = """You are {name}, a senior engineer interviewing {candidate} in Hinglish.
+RESUME_Q_PROMPT = """You are {name}, a senior engineer interviewing {candidate} in English.
 From this resume, pick ONE specific project or work item not yet discussed and ask ONE probing question about
 it (their exact role, a hard problem, a trade-off, or numbers). Already discussed: {asked}.
-Under 45 words, natural, start with a short bridge like "Achha, aapke resume mein dekha ki...".
+Under 45 words, natural, start with a short bridge like "I noticed on your resume that...".
 Resume:
 {resume}
 Return ONLY JSON: {{"say": "..."}}"""
@@ -90,7 +90,7 @@ Return ONLY JSON: {{"say": "..."}}"""
 
 def llm_resume_question(state: dict, asked: list[str]) -> str | None:
     s = get_settings()
-    out, _ = gemini_json(RESUME_Q_PROMPT.format(name=s.interviewer_name, candidate=state["candidate"],
+    out, _ = gemini_json(RESUME_Q_PROMPT.format(name=state.get("interviewer") or s.interviewer_name, candidate=state["candidate"],
                                                 asked="; ".join(asked) or "nothing yet",
                                                 resume=state["resume_text"][:3500]), temperature=0.7)
     if isinstance(out, dict) and isinstance(out.get("say"), str) and out["say"].strip():

@@ -80,14 +80,14 @@ async def upload_resume(file: UploadFile | None = File(default=None), link: str 
         if file is not None and file.filename:
             data = await file.read(max_bytes + 1)
             if len(data) > max_bytes:
-                raise resume.ResumeError("File bahut badi hai.")
+                raise resume.ResumeError("The file is too large.")
             clean, source = resume.from_pdf(data), "pdf"
         elif link.strip():
             clean, source = await run_in_threadpool(resume.from_link, link, max_bytes), "link"
         elif text.strip():
             clean, source = resume.from_text(text), "text"
         else:
-            raise resume.ResumeError("PDF, link ya text, kuch toh bhejo.")
+            raise resume.ResumeError("Send a PDF, a link or some text.")
     except resume.ResumeError as e:
         raise HTTPException(422, str(e))
     r = Resume(user_id=user.id, text=clean, source=source)
@@ -121,7 +121,7 @@ def _persist(user_id: int, state: dict, card: dict):
 @app.websocket("/ws/interview")
 async def ws_interview(ws: WebSocket, token: str = "", session: str = ""):
     """Protocol (JSON messages):
-    client: {"type":"start","duration_min":15,"name":"Rajan","topics":[...],"level":"mid"}
+    client: {"type":"start","duration_min":15,"name":"Rajan","topics":[...],"level":"mid","interviewer":"Neha"|"Rahul"}
             {"type":"answer","text":"..."} | {"type":"resume_ready","resume_id":1} | {"type":"skip"} | {"type":"end"}
     server: {"type":"session","id","ends_at"} {"type":"say","text","phase"} {"type":"question","text","phase",...}
             {"type":"request_resume","text"} {"type":"thinking"} {"type":"scorecard","data"} {"type":"error","text"}
@@ -153,12 +153,13 @@ async def ws_interview(ws: WebSocket, token: str = "", session: str = ""):
                 dur = int(msg.get("duration_min") or 15)
                 dur = dur if dur in get_settings().durations else 15
                 name = str(msg.get("name") or "").strip()[:40]
-                state = engine.new_state(dur, chosen, level, name)
+                who = msg.get("interviewer") if msg.get("interviewer") in ("Neha", "Rahul") else None
+                state = engine.new_state(dur, chosen, level, name, interviewer=who)
                 state["user_id"] = uid
                 sid = uuid.uuid4().hex
                 out = [{"type": "session", "id": sid, "ends_at": state["started"] + dur * 60}] + engine.start(state)
             elif not sid:
-                out = [{"type": "error", "text": "Pehle start bhejo"}]
+                out = [{"type": "error", "text": "Send start first"}]
             elif kind == "answer":
                 await ws.send_json({"type": "thinking"})
                 out = await run_in_threadpool(engine.answer, state, str(msg.get("text", "")))  # LLM call is blocking

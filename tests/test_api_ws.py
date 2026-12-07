@@ -64,8 +64,8 @@ def test_full_interview_over_websocket_with_resume(client, token):
     with client.websocket_connect(f"/ws/interview?token={token}") as ws:
         ws.send_json({"type": "start", "topics": ["CN"], "level": "junior", "duration_min": 10, "name": "Rajan"})
         msgs = recv_until(ws, "question")
-        assert msgs[0]["type"] == "session" and msgs[0]["ends_at"] > 0 and "Namaste Rajan" in msgs[1]["text"]
-        ws.send_json({"type": "answer", "text": "Main Rajan hoon, 4 saal ka backend experience hai Python Django mein."})
+        assert msgs[0]["type"] == "session" and msgs[0]["ends_at"] > 0 and "Hello Rajan" in msgs[1]["text"]
+        ws.send_json({"type": "answer", "text": "I am Rajan, with 4 years of backend experience in Python and Django."})
         recv_until(ws, "request_resume")
         ws.send_json({"type": "resume_ready", "resume_id": rid})
         q = recv_until(ws, "question")[-1]
@@ -101,7 +101,7 @@ def test_resume_after_disconnect(client, token):
     with client.websocket_connect(f"/ws/interview?token={token}") as ws:
         ws.send_json({"type": "start", "topics": ["OS"], "duration_min": 15})
         sid = recv_until(ws, "question")[0]["id"]
-        ws.send_json({"type": "answer", "text": "hello main backend developer hoon"})
+        ws.send_json({"type": "answer", "text": "hello, I am a backend developer"})
         recv_until(ws, "request_resume")
     with client.websocket_connect(f"/ws/interview?token={token}&session={sid}") as ws:
         assert recv_until(ws, "request_resume")[-1]["phase"] == "resume"

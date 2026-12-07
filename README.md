@@ -15,14 +15,49 @@ and ending the call.
 |---|---|---|
 | ![setup](docs/setup.png) | ![interview](docs/interview.png) | ![scorecard](docs/scorecard.png) |
 
-*Screenshots from a real run in offline mode (no Gemini key) in headless Edge, with the drawn face and no camera.*
+*Screenshots from a real run in offline mode (no Gemini key) in headless Edge, with the 3D interviewer and no camera.*
 
-## Interviewer face (optional)
+## What the interviewer looks like
 
-By default the interviewer is an animated drawing with a moving mouth. You can use photos or short video loops
-instead by adding files to `interviewer/static/avatar/` ([file names and sizes](interviewer/static/avatar/README.md)).
-Adding Rahul's photo or video also adds the choice between Neha and Rahul, with a female or male voice to match.
-Use AI-generated, fictional people only. These media files are git-ignored, so a fresh clone shows the drawing.
+Pick your interviewer (**Neha** or **Rahul**) and a scene (**Office**, the default, or **Classroom**) on the setup
+screen. Both are original, semi-realistic 3D characters drawn with plain WebGL (`static/toon.js`, no libraries or model
+files, free and unlimited). The board behind them shows the current round or topic. Live video (Simli) and camera
+off are under "More options".
+
+- The character waves hello, blinks, moves its mouth with the audio, nods, thinks with a hand on its
+  chin and applauds with confetti at the end. The interviewer also talks in a more playful style.
+- If WebGL is not available, the tile shows the camera off: an initial in a circle.
+
+## Natural live voice (Gemini Live API)
+
+With a `GEMINI_API_KEY`, you just talk: no Speak or Send buttons, and you can interrupt. The browser streams the mic
+to this server, which relays it to `GEMINI_LIVE_MODEL` (default `gemini-4-live`), so the key never reaches the
+browser. The engine still decides the questions, timing and scores: the voice model calls `answer_complete` and
+speaks the line the engine returns. Typing, Skip and resume upload keep working. If the live voice cannot start or
+stops (for example, the free limit is used up), the same interview continues with the normal voice and mic button.
+
+Privacy: your voice, what you say and resume-based questions are sent to Google, and **on the free tier Google may
+use that data to improve its products**. Untick "Natural live voice" to avoid sending audio. Use headphones, so the
+interviewer does not hear itself.
+
+## Live video avatar (optional)
+
+*Under "More options" on the setup screen.*
+
+With a [Simli](https://app.simli.com) key and a Gemini key in `.env`, the interviewer is a live, lip-synced video
+face: Gemini text-to-speech makes the voice (streamed, resampled to 16 kHz on the server) and Simli renders the
+face over WebRTC. The faces are Simli's ready-made ones.
+
+- **Setup:** `SIMLI_API_KEY=...` in `.env`. `SIMLI_FACE_NEHA` / `SIMLI_FACE_RAHUL` can override the faces.
+- **Cost:** Simli's free plan lists 50 minutes a month, then about $0.01 a minute ([pricing](https://www.simli.com/pricing),
+  check before relying on it). By default live video runs only for the first 3 minutes (`SIMLI_LIVE_MINUTES`, 0 = whole
+  interview). At the next pause the interviewer "turns off their camera", the Simli session is closed, and the
+  same Gemini voice continues as normal audio. 50 free minutes is about 16 interviews at 3 minutes each.
+- **Privacy:** everything the interviewer says, which can quote your resume, goes to Google (speech) and Simli (video).
+- **Keys stay on the server.** The browser only gets a short-lived session token and audio.
+- **Fallback:** if Simli fails, the Gemini voice continues without video; if the voice service fails or runs out of
+  quota, the browser voice takes over, with the
+  camera-off tile.
 
 ## How an interview flows
 
@@ -64,7 +99,9 @@ flowchart LR
 | Resume intake | `interviewer/resume.py` | PDF text (pypdf), public link (Google Drive share links converted to download links), or pasted text. Email, phone and URLs are scrubbed **before** storage and before anything goes to Gemini. |
 | Question bank | `interviewer/questions.json`, `bank.py` | 23 questions, each with the key points a good answer covers. This rubric is what Gemini scores against. |
 | API | `interviewer/main.py` | JWT auth, `POST /api/resume`, WebSocket protocol, `?session=` to resume after a disconnect. |
-| Frontend | `interviewer/static/index.html` | One file, no build. Video-call room (face, local camera, chat, captions, controls), countdown timer, resume box, en-IN voice, optional hands-free mic. |
+| Live voice | `interviewer/live.py` | Relays audio to the Gemini Live API; the engine still picks questions and scores. |
+| 3D interviewer | `interviewer/static/toon.js` | Characters, office and classroom scenes, gestures and lip movement in plain WebGL. |
+| Frontend | `interviewer/static/index.html` | One file, no build. Video-call room (interviewer tile, local camera, chat, captions, controls), countdown timer, resume box, en-IN voice, optional hands-free mic. |
 
 **Design rule:** the code owns the structure (phases, time, how many follow-ups, the rubric); the LLM only judges
 an answer against the rubric and phrases what the interviewer says. If Gemini is down, the interview still runs.
@@ -87,7 +124,7 @@ server <- {"type":"thinking"} ... {"type":"question",...} ... {"type":"scorecard
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-python -m pytest -q                                    # 23 tests
+python -m pytest -q                                    # 37 tests
 cp .env.example .env                                   # add GEMINI_API_KEY (optional)
 uvicorn interviewer.main:app --reload
 # open http://localhost:8000 in Chrome or Edge (mic needs localhost or https)
@@ -108,19 +145,20 @@ then tries the fallback model, and after that uses offline mode for that turn.
 resumes, but don't paste company code or confidential project details.
 
 ## What was tested / measured (7 Dec 2026)
-- 23 automated tests, including: full interview over WebSocket with a PDF resume; no-resume path; short typed reply
+- 37 automated tests (Simli, Gemini speech and Gemini Live mocked), including: full interview over WebSocket with a PDF resume; no-resume path; short typed reply
   to the resume request counts as a skip; time running out moves to wrap-up; duration changes the number of
   questions; Gemini output validation (mocked); busy primary model uses the fallback; Gemini down falls back
   offline; resume PII scrub; link SSRF guard; Google Drive link conversion; another user's resume or session can't
   be used.
 - Full UI flow in a browser, offline mode: register, pick 10 min, intro, resume paste, resume question +
   follow-up, technical questions + follow-ups, candidate questions, closing, scorecard. No console errors.
-- **Not measured yet:** Gemini latency and quality of Gemini's judgement; voice and camera (mic, speaker and
-  camera weren't available in the test browser); Docker and Postgres (written, not run here).
+- One real Gemini Live run in headless Edge with a recorded voice as the microphone: the answer was transcribed,
+  the engine moved to the next step and the reply was spoken. The 3D character ran at 30 fps on an Intel UHD 620.
+- **Not measured yet:** Gemini latency and quality of Gemini's judgement; a conversation with a real microphone and
+  speakers, interrupting, long sessions and free-tier limits; Docker and Postgres (written, not run here).
 
 ## Honest limitations
-- **No real lip sync.** The drawing moves its mouth while speaking, not in time with the words. A photo does not
-  move its lips at all (only a border and a slight zoom), and video loops are generic talking clips.
+- **Live avatar:** takes about 10 seconds to connect, and each line starts about 2 seconds after its text appears.
 - **Voices depend on your OS and browser.** If no matching male or female English voice is installed, another one is used.
 - **Offline mode is simple**: keyword rubric for technical answers and a word-count heuristic for intro/resume
   answers, with fixed template lines. It is easy to game. Gemini mode is the real interviewer.
@@ -134,7 +172,6 @@ resumes, but don't paste company code or confidential project details.
 
 ## Roadmap
 - Stream the interviewer's reply token by token
-- Gemini Live (audio in/out) instead of browser speech
 - Company-specific question sets; progress chart across interviews
 
 ## Tech

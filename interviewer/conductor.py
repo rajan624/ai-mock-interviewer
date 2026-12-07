@@ -10,7 +10,7 @@ from interviewer.llm import gemini_json
 
 PROMPT = """You are {name}, a friendly but sharp senior software engineer at a product company, taking a
 live technical interview in English. Always write in simple, clear English, even if the candidate answers in
-Hinglish or another language. Sound like a real human interviewer: short sentences, warm, natural reactions ("I see", "Okay",
+Hinglish or another language. {style}Sound like a real human interviewer: short sentences, warm, natural reactions ("I see", "Okay",
 "Interesting"), never robotic, never lecture, never reveal the ideal answer. Keep each turn under 60 words.
 
 Interview: {duration} min, {minutes_left:.0f} min left. Candidate name: {candidate}. Level: {level}.
@@ -37,6 +37,10 @@ Return ONLY JSON:
           probing the biggest gap (only if follow-ups allowed and the answer was weak or vague) OR the plan above"}}"""
 
 
+FUN_STYLE = ("You appear as an animated character: be friendly and upbeat, with a light, kind joke now and then, "
+             "while keeping the questions and scoring serious. ")
+
+
 def _history(state, n=10):
     lines = []
     for t in state["transcript"][-n:]:
@@ -59,7 +63,7 @@ def llm_turn(state: dict, item: dict, next_plan: str, minutes_left: float, rubri
     out, ms = gemini_json(PROMPT.format(
         name=state.get("interviewer") or s.interviewer_name, duration=state["duration_min"], minutes_left=max(0, minutes_left),
         candidate=state["candidate"], level=state["level"], phase=item["kind"], resume_block=resume_block,
-        history=_history(state), current_prompt=item["prompt"], rubric=rubric,
+        style=FUN_STYLE if state.get("fun") else "", history=_history(state), current_prompt=item["prompt"], rubric=rubric,
         answers="\n".join(f"- {a}" for a in item["answers"]), follow_ups_left=follow_ups_left,
         next_plan=next_plan,
         score_hint="integer 0-10 for technical correctness and depth" if scored else "null (not scored)",

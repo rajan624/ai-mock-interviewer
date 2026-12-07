@@ -1,6 +1,6 @@
 import os
 
-os.environ.update(DATABASE_URL="sqlite://", REDIS_URL="", GEMINI_API_KEY="",
+os.environ.update(DATABASE_URL="sqlite://", REDIS_URL="", GEMINI_API_KEY="", SIMLI_API_KEY="", SIMLI_LIVE_MINUTES="3", GEMINI_LIVE_MODEL="gemini-4-live",
                   JWT_SECRET="test-secret-test-secret-test-secret-123")
 
 import pytest  # noqa: E402

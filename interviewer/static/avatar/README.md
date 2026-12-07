@@ -3,6 +3,11 @@
 Put these files in this folder to replace the drawn face with a realistic one.
 Without them the app shows the animated drawing.
 
+A still portrait (with no talking video) is animated in the browser: lips, jaw and blinking. This uses MediaPipe
+Face Landmarker, loaded from jsDelivr and Google's model storage, so it needs internet the first time. The photo
+stays in your browser. If it cannot load or finds no face, the plain photo is shown. Use a front-facing portrait
+with a closed mouth.
+
 | File | What it is |
 |---|---|
 | `neha.jpg` or `neha.png` | Still portrait. Used when there is no idle video. |

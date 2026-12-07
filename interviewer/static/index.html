@@ -25,11 +25,30 @@
   #room{position:fixed;inset:0;z-index:10;background:#202124;color:#e8eaed;display:flex;flex-direction:column}
   .callbody{flex:1;display:flex;gap:12px;padding:12px 12px 0;min-height:0}
   .stage{flex:1;position:relative;border-radius:14px;overflow:hidden;background:#3c4043;min-width:0}
-  #face{width:100%;height:100%;display:block}
-  #photo,#photo>*{position:absolute;inset:0;width:100%;height:100%}#photo>*{object-fit:cover;object-position:center 30%}
-  #still{animation:breathe 7s ease-in-out infinite;transform-origin:50% 70%}.stage.talking #still{animation-duration:2.6s}
-  @keyframes breathe{50%{transform:scale(1.018)}}
-  #talkV{opacity:0;transition:opacity .25s}.stage.talking #talkV.ready{opacity:1}
+  .tile{position:absolute;inset:0;display:grid;place-items:center}
+  .circle{width:clamp(96px,22vmin,180px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:clamp(40px,9vmin,76px);font-weight:600;color:#fff;background:#8430ce}
+  .circle.alt{background:#188038}
+  .stage.talking .circle{animation:ring 1.2s ease-out infinite}
+  @keyframes ring{0%{box-shadow:0 0 0 0 rgba(138,180,248,.7),0 0 18px 4px rgba(138,180,248,.35)}100%{box-shadow:0 0 0 34px rgba(138,180,248,0),0 0 18px 4px rgba(138,180,248,.35)}}
+  .bars{position:absolute;right:12px;bottom:10px;width:30px;height:30px;border-radius:50%;background:#1a73e8;display:none;align-items:center;justify-content:center;gap:3px;z-index:2}
+  .stage.talking .bars{display:flex}
+  .bars i{width:3px;height:6px;border-radius:2px;background:#fff;animation:bar .5s ease-in-out infinite alternate}.bars i:nth-child(2){animation-delay:-.35s}.bars i:nth-child(3){animation-delay:-.15s}
+  @keyframes bar{to{height:16px}}
+  #liveV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;background:#3c4043}
+  #toonV{position:absolute;inset:0;width:100%;height:100%}
+  .stage.cartoon{background:#e9e2d0}
+  .stage.cartoon .selfview{top:auto;bottom:12px;width:min(19%,170px)}
+  #sign{position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;color:#fff7ed;font-weight:700;letter-spacing:.04em;pointer-events:none}
+  .cards{display:flex;gap:10px;flex-wrap:wrap}
+  .cards button{display:flex;flex-direction:column;align-items:center;gap:4px;width:130px;padding:10px;background:#fff;color:var(--ink);border:2px solid var(--line);border-radius:14px}
+  .cards button.on{border-color:var(--brand);background:#eef4ff}
+  .cards img{width:96px;height:96px;border-radius:50%;background:#e9ded0}
+  details{margin-top:10px}summary{cursor:pointer;color:var(--muted)}details label{display:block;margin-top:8px;max-width:320px}
+  #board{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:3%;overflow:hidden;line-height:1.3;color:#f1f5e9;font-family:"Segoe Print","Comic Sans MS",cursive;pointer-events:none}
+  #board.office{color:#1e3a8a}#board b{font-size:1.5em}#board span{opacity:.85}
+  .confetti{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;pointer-events:none;animation:fall 2.8s linear forwards;z-index:3}
+  @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+  .note{position:absolute;left:12px;top:48px;max-width:60%;background:rgba(0,0,0,.6);border-radius:8px;padding:4px 10px;font-size:12px}
   .stage.talking{box-shadow:inset 0 0 0 3px #8ab4f8}.stage.talking::after{content:"";position:absolute;inset:0;border:3px solid #8ab4f8;border-radius:14px;pointer-events:none}
   .tag{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.6);border-radius:8px;padding:4px 10px;font-size:13px;z-index:2}
   .status{position:absolute;left:12px;top:12px;background:rgba(0,0,0,.6);border-radius:99px;padding:4px 12px;font-size:13px}
@@ -68,12 +87,20 @@
   <div class="row"><label>Your name <input id="cname" placeholder="e.g. Rajan" maxlength="40"></label>
     <label>Level <select id="level"></select></label></div>
   <p style="margin:14px 0 4px"><b>How long should the interview be?</b></p><div id="durs" class="row dur"></div>
-  <p style="margin:14px 0 4px"><b>Choose your interviewer</b></p><div id="who" class="row dur"></div>
+  <p style="margin:14px 0 4px"><b>Choose your interviewer</b></p><div id="who" class="cards"></div>
+  <div class="row dur" id="scenes" style="margin-top:10px"><span class="fit">Scene:</span>
+    <button class="fit" data-s="office">Office</button><button class="fit" data-s="classroom">Classroom</button></div>
+  <details><summary>More options</summary>
+    <label>Interviewer view <select id="mode">
+      <option value="toon">3D character (free, unlimited)</option>
+      <option value="live">Live video (Simli)</option>
+      <option value="off">Camera off</option></select></label></details>
   <p style="margin:14px 0 4px"><b>Technical topics</b></p><div id="topics" class="chips"></div>
   <div class="row" style="margin-top:12px">
     <label>Mic language <select id="lang"><option value="en-IN">English (India)</option></select></label>
   </div>
   <div class="chips" style="margin-top:8px"><label><input type="checkbox" id="tts" checked> Interviewer speaks the questions</label>
+    <label id="liveVoiceOpt" class="hidden"><input type="checkbox" id="liveVoice" checked> Natural live voice: just talk, no buttons <small>(Gemini; headphones recommended)</small></label>
     <label><input type="checkbox" id="handsfree"> Hands-free: turn the mic on after each question</label></div>
   <div class="row" style="margin-top:14px"><button id="startBtn">Start interview</button><small id="llmMode"></small></div>
 </section>
@@ -81,48 +108,13 @@
 <section id="room" class="hidden">
   <div class="callbody">
     <div class="stage" id="stage">
-      <svg id="face" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Animated face of the AI interviewer">
-        <defs>
-          <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#53606e"/><stop offset="1" stop-color="#39424d"/></linearGradient>
-          <radialGradient id="skin" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#e8b794"/><stop offset="1" stop-color="#c98f6a"/></radialGradient>
-          <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a2a24"/><stop offset="1" stop-color="#1b1210"/></linearGradient>
-          <clipPath id="mouthClip"><path id="mouthClipPath"/></clipPath>
-        </defs>
-        <rect x="-600" y="-200" width="1600" height="720" fill="url(#wall)"/>
-        <g opacity=".45">
-          <rect x="22" y="40" width="86" height="120" rx="4" fill="#a9c3dc"/><path d="M65 40v120M22 100h86" stroke="#53606e" stroke-width="4"/>
-          <rect x="292" y="92" width="96" height="6" fill="#8a6a4f"/><rect x="302" y="56" width="10" height="36" fill="#b5655a"/><rect x="314" y="62" width="9" height="30" fill="#d0b36a"/><rect x="325" y="52" width="11" height="40" fill="#5f8f86"/>
-          <path d="M362 92c-14-10-12-28 0-36 12 8 14 26 0 36" fill="#6f9a63"/>
-        </g>
-        <g id="body">
-          <path d="M70 320c6-52 46-66 92-76h76c46 10 86 24 92 76z" fill="#2c3e63"/>
-          <path d="M163 244l37 52 37-52-17-8h-40z" fill="#f1eee8"/>
-          <path d="M163 244l-20 22 32 12-8 12 33 30M237 244l20 22-32 12 8 12-33 30" fill="none" stroke="#1f2d4a" stroke-width="3"/>
-          <path d="M176 200h48v44q-24 24-48 0z" fill="#c18763"/>
-        </g>
-        <g id="head">
-          <path d="M200 36c-66 0-96 46-92 106 3 44-8 70-20 90 24 12 56 8 70-8h84c14 16 46 20 70 8-12-20-23-46-20-90 4-60-26-106-92-106z" fill="url(#hair)"/>
-          <ellipse cx="134" cy="160" rx="10" ry="16" fill="#cf9671"/><ellipse cx="266" cy="160" rx="10" ry="16" fill="#cf9671"/>
-          <circle cx="133" cy="174" r="3.5" fill="#e3b857"/><circle cx="267" cy="174" r="3.5" fill="#e3b857"/>
-          <path d="M200 66c-42 0-66 32-66 80 0 54 34 108 66 108s66-54 66-108c0-48-24-80-66-80z" fill="url(#skin)"/>
-          <path d="M132 150c-6-62 24-100 72-100 44 0 70 30 66 96-8-24-14-44-22-54-26 20-66 30-102 28-8 8-12 18-14 30z" fill="url(#hair)"/>
-          <ellipse cx="160" cy="190" rx="13" ry="8" fill="#d9776a" opacity=".18"/><ellipse cx="240" cy="190" rx="13" ry="8" fill="#d9776a" opacity=".18"/>
-          <g id="brows" fill="none" stroke="#35241e" stroke-width="4.5" stroke-linecap="round"><path d="M154 135q16-8 31-1"/><path d="M215 134q15-7 31 1"/></g>
-          <g id="eyes">
-            <g class="eye"><path d="M156 154q14-12 29 0-14 10-29 0z" fill="#fbf7f2"/><g class="iris"><circle cx="170.5" cy="153.5" r="6" fill="#4a2e1f"/><circle cx="170.5" cy="153.5" r="2.8" fill="#120a07"/><circle cx="172.5" cy="151.5" r="1.5" fill="#fff"/></g><path d="M154 154q16-15 33 0" fill="none" stroke="#2a1b16" stroke-width="3" stroke-linecap="round"/></g>
-            <g class="eye"><path d="M215 154q15-12 29 0-14 10-29 0z" fill="#fbf7f2"/><g class="iris"><circle cx="229.5" cy="153.5" r="6" fill="#4a2e1f"/><circle cx="229.5" cy="153.5" r="2.8" fill="#120a07"/><circle cx="231.5" cy="151.5" r="1.5" fill="#fff"/></g><path d="M213 154q17-15 33 0" fill="none" stroke="#2a1b16" stroke-width="3" stroke-linecap="round"/></g>
-          </g>
-          <path d="M200 158c-2 14-5 24-9 31q9 6 18 0" fill="none" stroke="#a96f4e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path id="mouthIn" fill="#4b1d1d"/>
-          <g clip-path="url(#mouthClip)"><rect x="176" y="208" width="48" height="9" fill="#f4efe6"/></g>
-          <path id="lipTop" fill="#a84e50"/><path id="lipBot" fill="#bd6262"/>
-        </g>
-      </svg>
-      <div id="photo" class="hidden" aria-label="AI interviewer">
-        <img id="still" class="hidden" alt="AI interviewer">
-        <video id="idleV" class="hidden" muted loop playsinline preload="auto"></video>
-        <video id="talkV" muted loop playsinline preload="auto"></video>
-      </div>
+      <div class="tile"><div class="circle" id="circle">N</div></div>
+      <canvas id="toonV" class="hidden" aria-label="3D interviewer"></canvas>
+      <div id="board" class="hidden"><b id="boardTitle"></b><span id="boardSub"></span></div>
+      <div id="sign" class="hidden">Mock Interview Co.</div>
+      <div class="bars" aria-hidden="true"><i></i><i></i><i></i></div>
+      <video id="liveV" class="hidden" autoplay playsinline muted></video><audio id="liveA" autoplay></audio>
+      <div class="note hidden" id="note"></div>
       <div class="status hidden" id="status"></div>
       <div class="selfview" id="selfview"><div class="initial" id="initial">Y</div><video id="cam" class="hidden" autoplay muted playsinline></video><span class="tag" id="selfName">You</span></div>
       <div id="captions" aria-live="polite"></div>
@@ -159,6 +151,8 @@
 <section id="score" class="card hidden"></section>
 <section id="hist" class="card hidden"><b>Past interviews</b><table id="histTable"></table></section>
 
+<script src="/static/liveavatar.js"></script>
+<script src="/static/toon.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let token = localStorage.getItem("token"), ws = null, sessionId = null, endsAt = null, duration = 15, timerH = null;
@@ -216,10 +210,14 @@ if (window.speechSynthesis) { const lv = () => voices = speechSynthesis.getVoice
 let speakingNow = false, fakeTalkH = null, camStream = null;
 function caption(text) { $("captions").textContent = $("ccBtn").classList.contains("on") ? text : ""; }
 function setStatus(text) { $("status").textContent = text; $("status").classList.toggle("hidden", !text); }
-function setTalking(on) { speakingNow = on; $("stage").classList.toggle("talking", on); }
+function setTalking(on) { speakingNow = on; $("stage").classList.toggle("talking", on); Toon.talk(on); }
 const pending = new Set();
-function stopSpeaking() { clearTimeout(fakeTalkH); pending.clear(); window.speechSynthesis && speechSynthesis.cancel(); setTalking(false); }
+function stopSpeaking() { liveStopLine(); clearTimeout(fakeTalkH); pending.clear(); window.speechSynthesis && speechSynthesis.cancel(); setTalking(false); }
 function speak(text, then) {
+  if (live || cloudVoice) return cloudSpeak(text, then);
+  browserSpeak(text, then);
+}
+function browserSpeak(text, then) {
   const fake = () => {  // voice off or unavailable: still move the lips while the caption is read
     caption(text); setTalking(true); clearTimeout(fakeTalkH);
     fakeTalkH = setTimeout(() => { setTalking(false); then && then(); }, Math.min(9000, 900 + text.length * 45));
@@ -235,89 +233,244 @@ function speak(text, then) {
   speechSynthesis.speak(u);
 }
 
-let mouth = 1, mouthTarget = 1, nextShape = 0, nextBlink = 2000;
-function drawMouth(o) {
-  const top = 213 - o * 0.2, low = 214 + o;
-  const inner = `M178 213Q200 ${top} 222 213Q200 ${low} 178 213Z`;
-  $("mouthIn").setAttribute("d", inner); $("mouthClipPath").setAttribute("d", inner);
-  $("lipTop").setAttribute("d", `M175 212Q188 202 195 204Q200 208 205 204Q212 202 225 212Q200 ${top} 175 212Z`);
-  $("lipBot").setAttribute("d", `M175 212Q200 ${low} 225 212Q200 ${229 + o * 0.7} 175 212Z`);
-}
-function animate(t) {
-  if (!$("room").classList.contains("hidden")) {
-    if (t > nextShape) { mouthTarget = speakingNow ? 3 + Math.random() * 20 : 1; nextShape = t + 80 + Math.random() * 70; }
-    mouth += (mouthTarget - mouth) * 0.35; drawMouth(mouth);
-    const blinking = t > nextBlink;
-    if (t > nextBlink + 130) nextBlink = t + 1800 + Math.random() * 3500;
-    document.querySelectorAll("#eyes .eye").forEach((e, i) => e.setAttribute("transform", blinking ? `translate(0 ${154 * 0.9}) scale(1 0.1)` : ""));
-    const thinkingNow = !$("status").classList.contains("hidden");
-    document.querySelectorAll("#eyes .iris").forEach(e => e.setAttribute("transform", thinkingNow ? "translate(4 -3)" : ""));
-    const nod = listening ? Math.sin(t / 320) * 1.8 : Math.sin(t / 1900) * 0.8;
-    const tilt = Math.sin(t / 2700) * (speakingNow ? 1.6 : 0.8);
-    $("head").setAttribute("transform", `translate(0 ${nod}) rotate(${tilt} 200 230)`);
-    $("brows").setAttribute("transform", `translate(0 ${thinkingNow ? -3 : speakingNow && mouth > 16 ? -1.5 : 0})`);
-    $("body").setAttribute("transform", `translate(0 ${Math.sin(t / 1100) * 0.8})`);
-  }
-  requestAnimationFrame(animate);
-}
-drawMouth(1); requestAnimationFrame(animate);
 
-// Interviewers. Optional realistic face from static/avatar/ (see its README); otherwise the drawing.
+// --- Live avatar (Simli video + server voice). The video can be limited to the first minutes; the same voice then
+// plays as normal audio. If the server voice fails, the browser voice takes over. ---
+let live = null, cloudVoice = false, liveMinutes = 3, liveQueue = Promise.resolve(), liveLine = 0, liveAbort = null;
+let liveEnds = 0, liveTimer = null, noteH = null, audioCtx = null, playHead = 0, sources = [], quietH = null;
+function note(text) {
+  $("note").textContent = text; $("note").classList.toggle("hidden", !text); clearTimeout(noteH);
+  if (text) noteH = setTimeout(() => $("note").classList.add("hidden"), 8000);
+}
+function startLive() {
+  stopLive(); cloudVoice = false;
+  openAudio();
+  if (mode !== "live") { cloudVoice = mode === "toon" && hasVoice && $("tts").checked && !liveTalk; return; }
+  const mine = live = {};
+  note("Connecting video…");
+  mine.ready = (async () => {
+    const session = await api("/api/avatar/session", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({interviewer, duration_min: duration})});
+    if (live !== mine) return;
+    await LiveAvatar.connect(session, $("liveV"), $("liveA"), {
+      speaking: on => live === mine && setTalking(on),
+      closed: () => live === mine && dropLive("The live video ended"),
+    });
+    if (live !== mine) return LiveAvatar.stop();
+    mine.connected = true; $("liveV").classList.remove("hidden"); note("");
+    if (liveMinutes > 0) mine.cap = setTimeout(() => cameraOff(mine), liveMinutes * 60000);
+  })();
+  mine.ready.catch(e => live === mine && dropLive(e.message));
+}
+function stopLive() {  // queued lines survive this: they are then played without video
+  if (live) clearTimeout(live.cap);
+  live = null; LiveAvatar.stop();
+  $("liveV").classList.add("hidden"); $("liveV").srcObject = null; $("liveA").srcObject = null;
+}
+// Time is up: leave at the next break, never in the middle of a sentence.
+function cameraOff(session) {
+  if (live !== session) return;
+  if (session.busy || performance.now() < liveEnds + 600) { session.cap = setTimeout(() => cameraOff(session), 500); return; }
+  cloudVoice = $("tts").checked; stopLive(); setTalking(false);
+  note(interviewer + " turned off their camera");
+}
+function dropLive(why) {
+  cloudVoice = $("tts").checked; stopLive(); setTalking(false); note(why + ". Continuing without video.");
+}
+function liveStopLine() {
+  liveLine++; liveEnds = 0; playHead = 0; clearTimeout(liveTimer); clearTimeout(quietH); liveAbort && liveAbort.abort(); liveAbort = null;
+  sources.forEach(x => { try { x.stop(); } catch (e) {} }); sources = [];
+  if (live) { live.busy = false; LiveAvatar.skip(); }
+}
+function openAudio() {  // called on the Start click, so the page may play sound
+  if (!audioCtx) {
+    audioCtx = new AudioContext(); analyser = audioCtx.createAnalyser(); analyser.fftSize = 512; analyser.connect(audioCtx.destination);
+  }
+  audioCtx.resume();
+}
+function loudness() {  // 0..1 from the audio being played; null when the browser voice speaks (cannot be measured)
+  if (!analyser || !sources.length) return null;
+  const wave = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(wave);
+  let sum = 0; for (const v of wave) sum += (v - 128) * (v - 128);
+  return Math.min(1, Math.sqrt(sum / wave.length) / 28);
+}
+function playPcm(bytes, rate = 16000) {  // mono PCM16 through the page's own audio
+  const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1), buf = audioCtx.createBuffer(1, pcm.length, rate);
+  const out = buf.getChannelData(0); for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+  const src = audioCtx.createBufferSource(); src.buffer = buf; src.connect(analyser);
+  playHead = Math.max(playHead, audioCtx.currentTime + 0.1); src.start(playHead); playHead += buf.duration;
+  sources.push(src); src.onended = () => sources.splice(sources.indexOf(src) >>> 0, 1);
+  setTalking(true); clearTimeout(quietH);
+  quietH = setTimeout(() => setTalking(false), (playHead - audioCtx.currentTime) * 1000);
+}
+function cloudSpeak(text, then) {
+  const line = liveLine;
+  liveQueue = liveQueue.then(async () => {
+    let session = null, total = 0;
+    try {
+      if (live) await live.ready.catch(() => {});
+      if (line !== liveLine) return;  // the candidate started talking
+      session = live && live.connected ? live : null;
+      if (!session && !cloudVoice) return browserSpeak(text, then);
+      if (session) session.busy = true;
+      liveAbort = new AbortController();
+      const res = await fetch("/api/tts", {method: "POST", signal: liveAbort.signal,
+        headers: {"Content-Type": "application/json", Authorization: "Bearer " + token},
+        body: JSON.stringify({interviewer, text: text.slice(0, 700)})});
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Voice service unavailable");
+      const reader = res.body.getReader();
+      let rest = new Uint8Array(0);
+      for (;;) {
+        const {value, done} = await reader.read();
+        if (line !== liveLine) return;
+        const data = new Uint8Array(rest.length + (value ? value.length : 0)); data.set(rest); if (value) data.set(value, rest.length);
+        const use = done ? data.length - data.length % 2 : data.length - data.length % 6000;
+        if (use) {
+          if (!total) { caption(text); liveEnds = Math.max(liveEnds, performance.now() + 500); }
+          if (session && live === session) LiveAvatar.send(data.slice(0, use)); else playPcm(data.slice(0, use));
+          total += use; liveEnds += use / 32;  // 32 bytes per millisecond
+        }
+        rest = data.slice(use);
+        if (done) break;
+      }
+      if (!total) throw new Error("Voice service returned no audio");
+      clearTimeout(liveTimer);
+      if (then) liveTimer = setTimeout(then, Math.max(0, liveEnds - performance.now()) + 500);
+    } catch (e) {
+      if (line !== liveLine) return;
+      if (live) dropLive(e.message); else note(e.message + ". Using the browser voice.");
+      cloudVoice = false;
+      browserSpeak(text, then);
+    } finally {
+      if (session) session.busy = false;
+    }
+  });
+}
+addEventListener("pagehide", () => LiveAvatar.stop());  // do not leave a session burning free minutes
+
+// Interviewers. Without the live avatar the tile looks like a call with the camera off: an initial in a circle.
 let interviewer = "Neha";
-const media = {};  // name -> {still, idle, talk} file names that exist
 function pickVoice() {
   const male = interviewer === "Rahul";
   const re = male ? /ravi|prabhat|david|mark|guy|\bmale/i : /female|heera|neerja|swara|zira/i;
   return voices.find(v => v.lang === "en-IN" && re.test(v.name)) || voices.find(v => v.lang.startsWith("en") && re.test(v.name))
     || voices.find(v => v.lang === "en-IN");
 }
-async function findMedia(name) {
-  const key = name.toLowerCase();
-  const first = async (...files) => {
-    for (const f of files) { try { if ((await fetch("/static/avatar/" + f, {method: "HEAD"})).ok) return f; } catch (e) {} }
-    return null;
-  };
-  media[name] = {still: await first(key + ".jpg", key + ".png"), idle: await first(key + "_idle.mp4"), talk: await first(key + "_talk.mp4")};
-}
-function showAvatar() {
-  const {still, idle, talk} = media[interviewer] || {};
-  const usePhoto = el => { el.classList.remove("hidden"); $("photo").classList.remove("hidden"); $("face").classList.add("hidden"); };
-  const useDrawing = () => { $("photo").classList.add("hidden"); $("face").classList.remove("hidden"); };
-  useDrawing();
-  [$("still"), $("idleV"), $("talkV")].forEach(el => { el.onload = el.onloadeddata = el.onerror = null; el.removeAttribute("src"); });
-  $("still").classList.add("hidden"); $("idleV").classList.add("hidden"); $("talkV").classList.remove("ready");
-  const loadStill = () => {
-    $("still").onload = () => usePhoto($("still")); $("still").onerror = useDrawing;
-    $("still").src = "/static/avatar/" + still;
-  };
-  if (idle) {
-    $("idleV").onloadeddata = () => { usePhoto($("idleV")); playAvatar(); };
-    $("idleV").onerror = () => { $("idleV").classList.add("hidden"); still ? loadStill() : useDrawing(); };
-    $("idleV").src = "/static/avatar/" + idle;
-  } else if (still) loadStill();
-  if (talk && (still || idle)) {
-    $("talkV").onloadeddata = () => { $("talkV").classList.add("ready"); playAvatar(); };
-    $("talkV").src = "/static/avatar/" + talk;
-  }
-}
 function choose(name) {
   interviewer = name; localStorage.setItem("interviewer", name); $("iname").textContent = name;
+  $("circle").textContent = name[0]; $("circle").classList.toggle("alt", name === "Rahul");
   document.querySelectorAll("#who button").forEach(b => b.classList.toggle("on", b.dataset.n === name));
-  showAvatar();
 }
-async function loadAvatar() {
-  await Promise.all(["Neha", "Rahul"].map(findMedia));
-  const names = media.Rahul.still || media.Rahul.idle ? ["Neha", "Rahul"] : ["Neha"];  // the drawing is only Neha
-  $("who").innerHTML = names.map(n => `<button class="fit" data-n="${n}">${n}</button>`).join("");
+async function setupInterviewers() {
+  const names = ["Neha", "Rahul"];
+  $("who").innerHTML = names.map(n => `<button data-n="${n}">${(src => src ? `<img alt="" src="${src}">` : "")(Toon.portrait(n))}<b>${n}</b></button>`).join("");
   document.querySelectorAll("#who button").forEach(b => b.onclick = () => choose(b.dataset.n));
   const saved = localStorage.getItem("interviewer");
   choose(names.includes(saved) ? saved : "Neha");
+  const config = await fetch("/api/topics").then(r => r.json()).catch(() => ({}));
+  liveMinutes = config.live_minutes ?? 3; hasVoice = !!config.voice;
+  const simli = $("mode").querySelector("[value=live]");
+  simli.textContent = `Live video (Simli, ${liveMinutes > 0 ? "first " + liveMinutes + " min" : "whole interview"})`;
+  if (!config.avatar) simli.remove();
+  const savedMode = localStorage.getItem("mode");
+  if ([...$("mode").options].some(o => o.value === savedMode)) $("mode").value = savedMode;
+  $("liveVoiceOpt").classList.toggle("hidden", !config.live_voice);
+  hasLiveVoice = !!config.live_voice; showVoiceOpt();
 }
-function playAvatar() {  // only while on a call
-  if ($("room").classList.contains("hidden")) return;
-  [$("idleV"), $("talkV")].forEach(v => { v.muted = true; if (v.getAttribute("src")) v.play().catch(() => {}); });
+setupInterviewers();
+
+// --- 3D cartoon, and the natural live voice (Gemini Live, relayed by our server) ---
+let mode = "toon", hasVoice = false, hasLiveVoice = false, liveTalk = false, mic = null, muted = false;
+let heardBubble = null, liveCaption = "", turnDone = true, pendingCard = null;
+Toon.level(loudness);
+let sceneName = localStorage.getItem("scene") === "classroom" ? "classroom" : "office";
+function chooseScene(name) {
+  sceneName = name; localStorage.setItem("scene", name);
+  document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.s === name));
 }
-loadAvatar();
+document.querySelectorAll("#scenes button").forEach(b => b.onclick = () => chooseScene(b.dataset.s));
+chooseScene(sceneName);
+function showVoiceOpt() { $("liveVoiceOpt").classList.toggle("hidden", !hasLiveVoice || $("mode").value === "live"); }
+$("mode").onchange = showVoiceOpt;
+function startLook() {
+  $("toonV").classList.remove("hidden");  // must be visible before WebGL starts
+  Toon.stop();
+  const toon = mode === "toon" && Toon.start($("toonV"), interviewer, {scene: sceneName, board: $("board"), sign: $("sign")});
+  $("board").classList.toggle("hidden", !toon); $("board").classList.toggle("office", sceneName === "office");
+  $("sign").classList.toggle("hidden", !toon || sceneName !== "office");
+  writeBoard("Today", [...document.querySelectorAll("#topics input:checked")].map(i => i.value).join(" · "));
+  $("toonV").classList.toggle("hidden", !toon); $("stage").classList.toggle("cartoon", toon);
+  if (mode === "toon" && !toon) note("3D is not available in this browser. Continuing with the camera off.");
+  if (toon) setTimeout(() => Toon.gesture("wave"), 600);
+}
+function writeBoard(title, sub) { $("boardTitle").textContent = title; $("boardSub").textContent = sub; }
+function boardFor(m) {  // what the teacher has written for the current step
+  if (m.topic) writeBoard(m.topic, "Technical round");
+  else if (m.phase === "resume") writeBoard("Your projects", "Resume round");
+  else if (m.phase === "candidate_q") writeBoard("Any questions?", "Your turn to ask");
+  else if (m.phase === "done") writeBoard("Well done!", "Scorecard coming up");
+  else if (m.type === "question" && m.phase === "intro") writeBoard("About you", "Introduction");
+}
+async function startMicStream() {  // 16 kHz PCM16 to the server, about 100 ms per packet
+  const mine = mic = {};
+  try {
+    mine.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+    mine.ctx = new AudioContext({sampleRate: 16000});
+    const code = `registerProcessor("pcm16", class extends AudioWorkletProcessor {
+      constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; }
+      process(inputs) { for (const v of inputs[0][0] || []) { this.buf[this.n++] = Math.max(-1, Math.min(1, v)) * 32767;
+        if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice().buffer); this.n = 0; } } return true; } });`;
+    await mine.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], {type: "text/javascript"})));
+    if (mic !== mine) return closeMic(mine);
+    const node = new AudioWorkletNode(mine.ctx, "pcm16");
+    node.port.onmessage = e => { if (!muted && liveTalk && ws && ws.readyState === 1) ws.send(e.data); };
+    mine.ctx.createMediaStreamSource(mine.stream).connect(node);
+    node.connect(mine.ctx.destination);  // the processor writes no output; this only keeps it running
+  } catch (e) {
+    if (mic === mine) { $("micMsg").textContent = "No microphone: type your answers in the chat."; showChat(true); }
+  }
+}
+function closeMic(m) { m && m.stream && m.stream.getTracks().forEach(t => t.stop()); m && m.ctx && m.ctx.close().catch(() => {}); }
+function stopMicStream() { closeMic(mic); mic = null; }
+function liveMicButton() { $("micBtn").disabled = false; $("micBtn").textContent = muted ? "🔇 Unmute" : "🎤 Mute"; $("micBtn").classList.toggle("off", muted); }
+function liveOff(why) {  // keep the same interview going with the normal voice and the Speak button
+  liveTalk = false; stopMicStream(); stopSpeaking(); muted = false; heardBubble = null;
+  $("micBtn").classList.remove("off"); $("micBtn").textContent = "🎤 Speak"; $("micBtn").disabled = !SR;
+  cloudVoice = mode === "toon" && hasVoice && $("tts").checked;
+  note(why + ". Continuing with the normal voice: press Speak to answer.");
+}
+function onLiveAudio(data) { if (ending || $("room").classList.contains("hidden")) return; turnDone = false; setStatus(""); Toon.mood("idle"); playPcm(new Uint8Array(data), 24000); }
+function onLiveEvent(m) {
+  if (m.type === "heard") {
+    if (!heardBubble) { heardBubble = add("me", m.text); setStatus(""); }
+    heardBubble.lastChild.textContent = m.text; $("log").scrollTop = 1e9; Toon.mood("listening");
+    caption(myName() + ": " + m.text.slice(-220));
+  } else if (m.type === "caption") {  // pieces sometimes arrive without the space between words
+    liveCaption += (/\S$/.test(liveCaption) && /^[A-Za-z0-9]/.test(m.text) ? " " : "") + m.text; caption(liveCaption.slice(-260)); }
+  else if (m.type === "interrupted") { liveStopLine(); setTalking(false); liveCaption = ""; }
+  else if (m.type === "turn_complete") { turnDone = true; liveCaption = ""; }
+  else return false;
+  return true;
+}
+// Let the goodbye finish, celebrate, then show the scorecard.
+function finale(card) {
+  if (!Toon.running) return showScore(card);
+  pendingCard = card; setBusy(true); const began = performance.now();
+  const wait = () => {
+    if (pendingCard !== card) return;
+    if (performance.now() - began < 15000 && (speakingNow || sources.length)) return setTimeout(wait, 400);
+    Toon.mood("happy"); Toon.gesture("cheer"); confetti();
+    setTimeout(() => { if (pendingCard === card) { pendingCard = null; showScore(card); } }, 3000);
+  };
+  setTimeout(wait, 2500);
+}
+function confetti() {
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElement("i"); c.className = "confetti";
+    c.style.cssText = `left:${Math.random() * 100}%;background:hsl(${Math.random() * 360},85%,60%);animation-delay:${Math.random() * .8}s`;
+    $("stage").appendChild(c); setTimeout(() => c.remove(), 4000);
+  }
+}
 
 function showCam(on) {
   $("cam").classList.toggle("hidden", !on); $("initial").classList.toggle("hidden", on);
@@ -335,9 +488,13 @@ function showChat(on) { $("chat").classList.toggle("hidden", !on); $("room").cla
 function micUi(on) { if (on) showChat(true); $("micBtn").classList.toggle("on", on); $("selfview").classList.toggle("listening", on); $("micBtn").textContent = on ? "■ Stop" : "🎤 Speak"; }
 function enterCall() {
   $("initial").textContent = myName()[0].toUpperCase(); $("selfName").textContent = myName();
-  caption(""); setStatus(""); showChat(window.innerWidth > 800); startCam(); playAvatar();
+  mode = $("mode").value; localStorage.setItem("mode", mode);
+  liveTalk = hasLiveVoice && mode !== "live" && $("liveVoice").checked && $("tts").checked;
+  muted = false; heardBubble = null; liveCaption = ""; pendingCard = null; ending = false;
+  caption(""); setStatus(""); showChat(window.innerWidth > 800); note(""); startCam(); startLive(); startLook();
+  if (liveTalk) { liveMicButton(); startMicStream(); }
 }
-function leaveCall() { if (listening) rec.stop(); stopSpeaking(); stopCam(); $("idleV").pause(); $("talkV").pause(); }
+function leaveCall() { if (listening) rec.stop(); liveTalk = false; stopMicStream(); stopSpeaking(); stopLive(); stopCam(); Toon.stop(); }
 $("camBtn").onclick = () => camStream ? stopCam() : startCam();
 $("chatBtn").onclick = () => showChat($("chat").classList.contains("hidden"));
 $("chatClose").onclick = () => showChat(false);
@@ -350,22 +507,33 @@ function tick() {
 }
 let thinking = null;
 function onMsg(m) {
-  if (thinking) { thinking.remove(); thinking = null; setStatus(""); }
+  if (ending) { if (m.type === "scorecard") { ending = false; showScore(m.data); } return; }
+  if (onLiveEvent(m)) return;
+  boardFor(m);
+  if (m.type === "live_off") return liveOff(m.text);
+  if (thinking) { thinking.remove(); thinking = null; setStatus(""); Toon.mood("idle"); }
+  if (m.spoken) {  // the live voice says this itself; just show it
+    heardBubble = null; setBusy(false);
+    add("ai", m.text, m.follow_up ? "Follow-up" : m.topic || "");
+    if (m.type === "request_resume") { showChat(true); $("resumeBox").classList.remove("hidden"); }
+    return;
+  }
   if (m.phase) $("phase").textContent = PHASES[m.phase] || m.phase;
   if (m.type === "session") { sessionId = m.id; endsAt = m.ends_at; clearInterval(timerH); timerH = setInterval(tick, 1000); tick(); }
   else if (m.type === "say") { add("ai", m.text); speak(m.text); }
   else if (m.type === "question") { add("ai", m.text, m.follow_up ? "Follow-up" : m.topic || ""); setBusy(false); speak(m.text, autoListen); }
   else if (m.type === "request_resume") { add("ai", m.text); showChat(true); $("resumeBox").classList.remove("hidden"); setBusy(false); speak(m.text); }
-  else if (m.type === "thinking") { thinking = add("ai", "…", interviewer + " is thinking"); setStatus("Thinking…"); }
-  else if (m.type === "scorecard") showScore(m.data);
+  else if (m.type === "thinking") { thinking = add("ai", "…", interviewer + " is thinking"); setStatus("Thinking…"); Toon.mood("thinking"); }
+  else if (m.type === "scorecard") { sessionId = null; clearInterval(timerH); finale(m.data); }
   else if (m.type === "error") { add("ai", "⚠ " + m.text); caption("⚠ " + m.text); setBusy(false); }
 }
 function connect(onOpen) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws/interview?token=${token}` + (sessionId ? `&session=${sessionId}` : ""));
-  ws.onmessage = e => onMsg(JSON.parse(e.data));
-  ws.onopen = onOpen || null;
-  ws.onclose = e => { if (sessionId && e.code !== 4401) setTimeout(() => connect(), 1500); };
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = e => typeof e.data === "string" ? onMsg(JSON.parse(e.data)) : onLiveAudio(e.data);
+  ws.onopen = onOpen || (() => ending && sendEnd());  // reconnected after End was pressed
+  ws.onclose = e => { if (sessionId && e.code !== 4401) { if (liveTalk) liveOff("The connection dropped"); setTimeout(() => connect(), 1500); } };
 }
 $("startBtn").onclick = () => {
   const topics = [...document.querySelectorAll("#topics input:checked")].map(i => i.value);
@@ -373,18 +541,30 @@ $("startBtn").onclick = () => {
   $("setup").classList.add("hidden"); $("score").classList.add("hidden"); $("hist").classList.add("hidden");
   $("room").classList.remove("hidden"); $("log").innerHTML = ""; sessionId = null;
   enterCall();
-  connect(() => ws.send(JSON.stringify({type: "start", interviewer, topics, level: $("level").value, duration_min: duration, name})));
+  connect(() => ws.send(JSON.stringify({type: "start", fun: mode === "toon", live_voice: liveTalk, interviewer, topics, level: $("level").value, duration_min: duration, name})));
 };
 function setBusy(b) { ["sendBtn", "skipBtn", "rSend", "rSkip"].forEach(id => $(id).disabled = b); }
 function sendAnswer() {
   if (listening) rec.stop();
   const text = $("answer").value.trim(); if (!text) return;
-  add("me", text); $("answer").value = ""; setBusy(true); ws.send(JSON.stringify({type: "answer", text}));
+  add("me", text); $("answer").value = ""; setBusy(true); heardBubble = null; Toon.gesture("nod"); ws.send(JSON.stringify({type: "answer", text}));
 }
 $("sendBtn").onclick = sendAnswer;
 $("answer").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendAnswer(); });
-$("skipBtn").onclick = () => { setBusy(true); ws.send(JSON.stringify({type: "skip"})); };
-$("endBtn").onclick = () => ws.send(JSON.stringify({type: "end"}));
+$("skipBtn").onclick = () => { stopSpeaking(); setBusy(true); ws.send(JSON.stringify({type: "skip"})); };
+// End must end the call at once, even while the interviewer is talking. The scorecard follows.
+let ending = false;
+function sendEnd() { if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: "end"})); }
+function endingScreen(text) {
+  $("score").innerHTML = `<p>${text}</p><button class="ghost" onclick="location.reload()">Back to start</button>`;
+  $("score").classList.remove("hidden");
+}
+$("endBtn").onclick = () => {
+  if (pendingCard) { const card = pendingCard; pendingCard = null; return showScore(card); }
+  ending = true; sendEnd(); clearInterval(timerH); leaveCall(); $("room").classList.add("hidden");
+  endingScreen("Ending interview…");
+  setTimeout(() => ending && endingScreen("The server has not replied. Your scorecard will appear here if it arrives."), 10000);
+};
 
 $("rSend").onclick = async () => {
   const fd = new FormData();
@@ -400,7 +580,7 @@ $("rSend").onclick = async () => {
     ws.send(JSON.stringify({type: "resume_ready", resume_id: r.id}));
   } catch (e) { $("rMsg").textContent = e.message; setBusy(false); }
 };
-$("rSkip").onclick = () => { $("resumeBox").classList.add("hidden"); add("me", "I don't have a resume right now."); setBusy(true); ws.send(JSON.stringify({type: "skip"})); };
+$("rSkip").onclick = () => { stopSpeaking(); $("resumeBox").classList.add("hidden"); add("me", "I don't have a resume right now."); setBusy(true); ws.send(JSON.stringify({type: "skip"})); };
 
 // Speech-to-text (Chrome/Edge). Text box always works as fallback.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, listening = false;
@@ -414,10 +594,10 @@ function startMic() {
   rec.onerror = e => { $("micMsg").textContent = "Mic error: " + e.error; };
   $("micMsg").textContent = "";
   stopSpeaking();
-  rec.start(); listening = true; micUi(true);
+  rec.start(); listening = true; micUi(true); Toon.mood("listening");
 }
 function autoListen() { if ($("handsfree").checked) startMic(); }
-$("micBtn").onclick = () => listening ? rec.stop() : startMic();
+$("micBtn").onclick = () => { if (liveTalk) { muted = !muted; return liveMicButton(); } listening ? rec.stop() : startMic(); };
 
 function showScore(s) {
   sessionId = null; clearInterval(timerH); leaveCall(); $("room").classList.add("hidden");

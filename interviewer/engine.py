@@ -24,11 +24,11 @@ PHASE_END = {"intro": 0.15, "resume": 0.45, "tech": 0.88, "candidate_q": 1.0}
 
 
 def new_state(duration_min: int, topics: list[str], level: str, candidate: str, now: float | None = None,
-              interviewer: str | None = None) -> dict:
+              interviewer: str | None = None, fun: bool = False) -> dict:
     n_tech = max(2, duration_min // 4)
     return {
         "duration_min": duration_min, "topics": topics, "level": level, "candidate": candidate or "Candidate",
-        "started": now or time.time(), "phase": "intro", "done": False,
+        "started": now or time.time(), "phase": "intro", "done": False, "fun": fun,
         "interviewer": interviewer or get_settings().interviewer_name,
         "resume_text": None, "resume_asked": [], "resume_target": max(1, round(duration_min / 12)),
         "tech_qids": pick(topics, level, n_tech), "tech_idx": 0,
@@ -90,6 +90,10 @@ def start(state, now=None) -> list[dict]:
     hello = (f"Hello {state['candidate']}! I am {state['interviewer']}, and I will be taking your {d} minute interview today. "
              f"We will start with a bit about you, then talk about your resume and projects, then a few questions on "
              f"{', '.join(state['topics'])}, and at the end you can ask me anything. Please relax.")
+    if state.get("fun"):
+        hello = (f"Hi {state['candidate']}! I'm {state['interviewer']}, your friendly AI interviewer for the next {d} minutes. "
+                 f"First a bit about you, then your resume, then some {', '.join(state['topics'])}, and at the end you get to grill me. "
+                 f"No tigers here, just questions!")
     return [_say(state, hello), _ask(state, "intro", "Let's begin. Tell me about yourself: your experience, what you are working on now, and what you are looking for.")]
 
 

@@ -14,6 +14,13 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
     gemini_fallback_model: str = "gemini-3.6-flash"  # used when the primary returns 429/5xx
+    # Optional live avatar: Simli video + Gemini text-to-speech. Empty key => browser voice and photo/drawing.
+    simli_api_key: str = ""
+    simli_face_neha: str = ""  # empty => the built-in preset face
+    simli_face_rahul: str = ""
+    simli_live_minutes: int = 3  # live video only at the start, then camera off; 0 = whole interview
+    gemini_tts_model: str = "gemini-3.8-flash-tts"
+    gemini_live_model: str = "gemini-4-live"  # empty = no live voice
     llm_timeout_seconds: float = 20
 
     max_follow_ups: int = 1

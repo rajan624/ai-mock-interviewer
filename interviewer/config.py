@@ -13,10 +13,13 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
+    gemini_fallback_model: str = "gemini-3.6-flash"  # used when the primary returns 429/5xx
     llm_timeout_seconds: float = 20
 
     max_follow_ups: int = 1
-    default_num_questions: int = 5
+    durations: list[int] = [10, 15, 30, 45]  # minutes the user can pick
+    interviewer_name: str = "Neha"
+    max_resume_mb: int = 5
 
 
 @lru_cache

@@ -2,7 +2,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordRequestForm
@@ -12,11 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from interviewer import bank, engine, store
+from interviewer import bank, engine, resume, store
 from interviewer.auth import check_pw, current_user, hash_pw, make_token, user_id_from_token
 from interviewer.config import get_settings
 from interviewer.db import SessionLocal, get_db, init_db
-from interviewer.models import Interview, User
+from interviewer.models import Interview, Resume, User
 
 STATIC = Path(__file__).parent / "static"
 
@@ -68,7 +68,32 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
 
 @app.get("/api/topics")
 def topics():
-    return {"topics": bank.topics(), "levels": bank.LEVELS}
+    return {"topics": bank.topics(), "levels": bank.LEVELS, "durations": get_settings().durations}
+
+
+@app.post("/api/resume", status_code=201)
+async def upload_resume(file: UploadFile | None = File(default=None), link: str = Form(default=""),
+                        text: str = Form(default=""), db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """One of: a PDF file, a public link (PDF / Google Drive share link), or pasted text."""
+    max_bytes = get_settings().max_resume_mb * 1024 * 1024
+    try:
+        if file is not None and file.filename:
+            data = await file.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise resume.ResumeError("File bahut badi hai.")
+            clean, source = resume.from_pdf(data), "pdf"
+        elif link.strip():
+            clean, source = await run_in_threadpool(resume.from_link, link, max_bytes), "link"
+        elif text.strip():
+            clean, source = resume.from_text(text), "text"
+        else:
+            raise resume.ResumeError("PDF, link ya text, kuch toh bhejo.")
+    except resume.ResumeError as e:
+        raise HTTPException(422, str(e))
+    r = Resume(user_id=user.id, text=clean, source=source)
+    db.add(r)
+    db.commit()
+    return {"id": r.id, "source": source, "chars": len(clean), "preview": clean[:300]}
 
 
 @app.get("/api/interviews")
@@ -96,10 +121,10 @@ def _persist(user_id: int, state: dict, card: dict):
 @app.websocket("/ws/interview")
 async def ws_interview(ws: WebSocket, token: str = "", session: str = ""):
     """Protocol (JSON messages):
-    client: {"type":"start","topics":[...],"level":"mid","num_questions":5}
-            {"type":"answer","text":"..."} | {"type":"skip"} | {"type":"end"}
-    server: {"type":"session","id"} {"type":"say","text"} {"type":"question",...}
-            {"type":"thinking"} {"type":"scorecard","data"} {"type":"error","text"}
+    client: {"type":"start","duration_min":15,"name":"Rajan","topics":[...],"level":"mid"}
+            {"type":"answer","text":"..."} | {"type":"resume_ready","resume_id":1} | {"type":"skip"} | {"type":"end"}
+    server: {"type":"session","id","ends_at"} {"type":"say","text","phase"} {"type":"question","text","phase",...}
+            {"type":"request_resume","text"} {"type":"thinking"} {"type":"scorecard","data"} {"type":"error","text"}
     Reconnect: open with ?session=<id> to resume (state is in the store, not in this socket)."""
     uid = user_id_from_token(token)
     if not uid:
@@ -114,33 +139,39 @@ async def ws_interview(ws: WebSocket, token: str = "", session: str = ""):
                 await ws.send_json({"type": "error", "text": "Session not found"})
                 sid = None
             else:
-                await ws.send_json({"type": "session", "id": sid})
+                await ws.send_json({"type": "session", "id": sid, "ends_at": state["started"] + state["duration_min"] * 60})
                 if not state["done"]:
                     last = [t for t in state["transcript"] if t["role"] == "interviewer"][-1]
-                    await ws.send_json({"type": "question", "text": last["text"], "topic": bank.all_questions()[last["qid"]]["topic"],
-                                        "index": state["idx"] + 1, "total": len(state["qids"]), "follow_up": last["follow_up"]})
+                    kind = "request_resume" if state["current"]["kind"] == "resume_request" else "question"
+                    await ws.send_json({"type": kind, "text": last["text"], "phase": state["phase"]})
         while True:
             msg = await ws.receive_json()
             kind = msg.get("type")
             if kind == "start":
                 chosen = [t for t in msg.get("topics", []) if t in bank.topics()] or bank.topics()
                 level = msg.get("level") if msg.get("level") in bank.LEVELS else "mid"
-                n = max(1, min(10, int(msg.get("num_questions") or get_settings().default_num_questions)))
-                qids = bank.pick(chosen, level, n)
-                state = engine.new_state(qids, chosen, level)
+                dur = int(msg.get("duration_min") or 15)
+                dur = dur if dur in get_settings().durations else 15
+                name = str(msg.get("name") or "").strip()[:40]
+                state = engine.new_state(dur, chosen, level, name)
                 state["user_id"] = uid
                 sid = uuid.uuid4().hex
-                out = [{"type": "session", "id": sid}] + engine.start(state)
+                out = [{"type": "session", "id": sid, "ends_at": state["started"] + dur * 60}] + engine.start(state)
             elif not sid:
                 out = [{"type": "error", "text": "Pehle start bhejo"}]
             elif kind == "answer":
                 await ws.send_json({"type": "thinking"})
                 out = await run_in_threadpool(engine.answer, state, str(msg.get("text", "")))  # LLM call is blocking
+            elif kind == "resume_ready":
+                await ws.send_json({"type": "thinking"})
+                with SessionLocal() as db:
+                    r = db.get(Resume, int(msg.get("resume_id") or 0))
+                text = r.text if r and r.user_id == uid else None
+                out = await run_in_threadpool(engine.provide_resume, state, text)
             elif kind == "skip":
-                out = engine.skip(state)
+                out = await run_in_threadpool(engine.skip, state)
             elif kind == "end":
-                state["done"] = True
-                out = [{"type": "scorecard", "data": engine.scorecard(state)}]
+                out = engine.end(state)
             else:
                 out = [{"type": "error", "text": f"Unknown message type: {kind}"}]
             if sid:

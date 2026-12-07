@@ -2,32 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Mock Interviewer</title>
-<link rel="icon" href="data:,">
+<title>AI Mock Interviewer</title><link rel="icon" href="data:,">
 <style>
   :root{--bg:#f6f7f9;--card:#fff;--ink:#101828;--muted:#667085;--line:#e4e7ec;--brand:#3538cd;--good:#067647;--bad:#b42318}
   *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
-  main{max-width:820px;margin:0 auto;padding:24px 16px}
+  main{max-width:860px;margin:0 auto;padding:24px 16px}
   h1{font-size:22px;margin:0 0 4px}p.sub{color:var(--muted);margin:0 0 20px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
   input,select,textarea,button{font:inherit}input,select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
   button{border:0;border-radius:8px;padding:9px 14px;background:var(--brand);color:#fff;cursor:pointer}
   button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}
-  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row>button{flex:0 0 auto}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row>button,.row>.fit{flex:0 0 auto}
   .chips label{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:5px 12px;margin:4px 4px 0 0;cursor:pointer}
-  .chips input{width:auto}
-  #log{height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:4px}
+  .chips input{width:auto}.dur button{background:#fff;color:var(--ink);border:1px solid var(--line)}.dur button.on{background:var(--brand);color:#fff}
+  #log{height:400px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:4px}
   .msg{max-width:85%;padding:10px 12px;border-radius:12px;line-height:1.45;white-space:pre-wrap}
   .ai{background:#eef4ff;align-self:flex-start}.me{background:#f2f4f7;align-self:flex-end}
   .meta{font-size:12px;color:var(--muted);margin-bottom:2px}
   .bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brand)}
-  .hidden{display:none}.mic-on{background:var(--bad)}small{color:var(--muted)}
+  .hidden{display:none}.mic-on{background:var(--bad)!important;color:#fff!important}small{color:var(--muted)}
+  .head{display:flex;align-items:center;gap:12px}.avatar{width:42px;height:42px;border-radius:50%;background:#e0e7ff;display:grid;place-items:center;font-weight:700;color:var(--brand)}
+  .pill{font-size:12px;border-radius:99px;padding:3px 10px;background:#f2f4f7}.timer{font-variant-numeric:tabular-nums;font-weight:700}.timer.low{color:var(--bad)}
+  #resumeBox{border:1px dashed var(--brand);border-radius:12px;padding:12px;margin-top:10px;background:#f8f9ff}
   table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 </style>
 </head>
 <body><main>
 <h1>AI Mock Interviewer</h1>
-<p class="sub">Hinglish mein bolo ya likho. DBMS, OS, CN, OOPS, System Design. Follow-up sawaal aur scorecard ke saath.</p>
+<p class="sub">Asli interview jaisa: intro, resume pe baat, core subjects, aur end mein aapke sawaal. Hinglish mein bolo ya likho.</p>
 
 <section id="auth" class="card">
   <div class="row"><input id="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (8+ chars)"></div>
@@ -35,23 +37,31 @@
 </section>
 
 <section id="setup" class="card hidden">
-  <b>Topics</b><div id="topics" class="chips"></div>
+  <div class="row"><label>Aapka naam <input id="cname" placeholder="Jaise: Rajan" maxlength="40"></label>
+    <label>Level <select id="level"></select></label></div>
+  <p style="margin:14px 0 4px"><b>Interview kitne minute ka?</b></p><div id="durs" class="row dur"></div>
+  <p style="margin:14px 0 4px"><b>Technical topics</b></p><div id="topics" class="chips"></div>
   <div class="row" style="margin-top:12px">
-    <label>Level <select id="level"></select></label>
-    <label>Questions <select id="num"><option>3</option><option selected>5</option><option>8</option></select></label>
-    <label>Mic language <select id="lang"><option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option></select></label>
+    <label>Mic language <select id="lang"><option value="en-IN">English (India) - Hinglish ke liye best</option><option value="hi-IN">Hindi</option></select></label>
   </div>
-  <div class="row" style="margin-top:12px"><label class="chips"><label><input type="checkbox" id="tts" checked> Interviewer bole (voice)</label></label><button id="startBtn">Interview shuru karo</button></div>
-  <small id="llmMode"></small>
+  <div class="chips" style="margin-top:8px"><label><input type="checkbox" id="tts" checked> Interviewer bol ke poochhe</label>
+    <label><input type="checkbox" id="handsfree"> Hands-free: sawaal ke baad mic apne aap on</label></div>
+  <div class="row" style="margin-top:14px"><button id="startBtn">Interview shuru karo</button><small id="llmMode"></small></div>
 </section>
 
 <section id="room" class="card hidden">
-  <div class="row"><b id="progress"></b><button id="skipBtn" class="ghost">Skip</button><button id="endBtn" class="ghost">End</button></div>
-  <div id="log"></div>
-  <div class="row" style="margin-top:10px">
-    <textarea id="answer" rows="3" placeholder="Jawab likho, ya mic dabao aur bolo..."></textarea>
+  <div class="head"><div class="avatar">N</div><div style="flex:1"><b id="iname">Neha</b> <small>· AI interviewer</small><br><span class="pill" id="phase">Intro</span></div>
+    <div class="timer" id="timer">--:--</div><button id="endBtn" class="ghost">End</button></div>
+  <div id="log" style="margin-top:12px"></div>
+  <div id="resumeBox" class="hidden">
+    <b>Resume share karo</b> <small>(email, phone aur links apne aap hata diye jaate hain)</small>
+    <div class="row" style="margin-top:8px"><input type="file" id="rfile" accept="application/pdf"></div>
+    <div class="row" style="margin-top:6px"><input id="rlink" placeholder="Ya public link (Google Drive 'Anyone with link' / PDF URL)"></div>
+    <div class="row" style="margin-top:6px"><textarea id="rtext" rows="3" placeholder="Ya resume ka text paste karo"></textarea></div>
+    <div class="row" style="margin-top:8px"><button id="rSend">Resume bhejo</button><button id="rSkip" class="ghost">Abhi resume nahi hai</button><small id="rMsg"></small></div>
   </div>
-  <div class="row" style="margin-top:8px"><button id="micBtn" class="ghost">🎤 Bolo</button><button id="sendBtn">Bhejo</button><small id="micMsg"></small></div>
+  <div class="row" style="margin-top:10px"><textarea id="answer" rows="3" placeholder="Jawab likho, ya mic dabao aur bolo... (Ctrl+Enter = bhejo)"></textarea></div>
+  <div class="row" style="margin-top:8px"><button id="micBtn" class="ghost">🎤 Bolo</button><button id="sendBtn">Bhejo</button><button id="skipBtn" class="ghost">Skip</button><small id="micMsg"></small></div>
 </section>
 
 <section id="score" class="card hidden"></section>
@@ -59,7 +69,9 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let token = localStorage.getItem("token"), ws = null, sessionId = null;
+let token = localStorage.getItem("token"), ws = null, sessionId = null, endsAt = null, duration = 15, timerH = null;
+const PHASES = {intro: "Intro", resume: "Resume / projects", tech: "Technical", candidate_q: "Aapke sawaal", done: "Khatam"};
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {...opts, headers: {...(opts.headers || {}), ...(token ? {Authorization: "Bearer " + token} : {})}});
@@ -80,90 +92,126 @@ $("loginBtn").onclick = () => auth("login"); $("regBtn").onclick = () => auth("r
 async function showSetup() {
   $("auth").classList.add("hidden"); $("setup").classList.remove("hidden");
   const t = await api("/api/topics");
-  $("topics").innerHTML = t.topics.map(x => `<label><input type="checkbox" value="${x}" checked>${x}</label>`).join("");
+  $("topics").innerHTML = t.topics.map(x => `<label><input type="checkbox" value="${x}" ${["DBMS", "OS", "System Design"].includes(x) ? "checked" : ""}>${x}</label>`).join("");
   $("level").innerHTML = t.levels.map(l => `<option ${l === "mid" ? "selected" : ""}>${l}</option>`).join("");
+  $("durs").innerHTML = t.durations.map(d => `<button class="fit ${d === 15 ? "on" : ""}" data-d="${d}">${d} min</button>`).join("");
+  document.querySelectorAll("#durs button").forEach(b => b.onclick = () => { duration = +b.dataset.d; document.querySelectorAll("#durs button").forEach(x => x.classList.toggle("on", x === b)); });
+  $("cname").value = localStorage.getItem("cname") || "";
   const h = await fetch("/health").then(r => r.json());
-  $("llmMode").textContent = h.llm === "gemini" ? "AI evaluation: Gemini" : "AI evaluation: offline keyword mode (GEMINI_API_KEY set nahi hai)";
+  $("llmMode").textContent = h.llm === "gemini" ? "AI interviewer: Gemini" : "Offline mode (GEMINI_API_KEY nahi hai): basic sawaal-jawab";
   loadHistory();
 }
 async function loadHistory() {
   try {
-    const rows = await api("/api/interviews");
-    if (!rows.length) return;
+    const rows = await api("/api/interviews"); if (!rows.length) return;
     $("hist").classList.remove("hidden");
     $("histTable").innerHTML = "<tr><th>Date</th><th>Topics</th><th>Level</th><th>Score</th></tr>" +
-      rows.map(r => `<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${r.topics.join(", ")}</td><td>${r.level}</td><td>${r.overall}/10</td></tr>`).join("");
+      rows.map(r => `<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${esc(r.topics.join(", "))}</td><td>${r.level}</td><td>${r.overall}/10</td></tr>`).join("");
   } catch (e) { if (String(e).includes("Invalid")) { localStorage.removeItem("token"); location.reload(); } }
 }
 
 function add(cls, text, meta) {
   const d = document.createElement("div"); d.className = "msg " + cls;
-  d.innerHTML = (meta ? `<div class="meta">${meta}</div>` : "") + text.replace(/</g, "&lt;");
+  d.innerHTML = (meta ? `<div class="meta">${esc(meta)}</div>` : "") + esc(text);
   $("log").appendChild(d); $("log").scrollTop = 1e9; return d;
 }
-function speak(text) {
-  if (!$("tts").checked || !window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(text); u.lang = "en-IN"; u.rate = 1.0;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+let voices = [];
+if (window.speechSynthesis) { const lv = () => voices = speechSynthesis.getVoices(); lv(); speechSynthesis.onvoiceschanged = lv; }
+function speak(text, then) {
+  if (!$("tts").checked || !window.speechSynthesis) { then && then(); return; }
+  const u = new SpeechSynthesisUtterance(text); u.lang = "en-IN"; u.rate = 1.02;
+  const v = voices.find(v => v.lang === "en-IN" && /female|heera|neerja|swara/i.test(v.name)) || voices.find(v => v.lang === "en-IN");
+  if (v) u.voice = v;
+  u.onend = () => then && then();
+  speechSynthesis.speak(u);
+}
+function tick() {
+  if (!endsAt) return;
+  const s = Math.max(0, Math.round(endsAt - Date.now() / 1000));
+  $("timer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  $("timer").classList.toggle("low", s < 120);
 }
 let thinking = null;
 function onMsg(m) {
   if (thinking) { thinking.remove(); thinking = null; }
-  if (m.type === "session") sessionId = m.id;
+  if (m.phase) $("phase").textContent = PHASES[m.phase] || m.phase;
+  if (m.type === "session") { sessionId = m.id; endsAt = m.ends_at; clearInterval(timerH); timerH = setInterval(tick, 1000); tick(); }
   else if (m.type === "say") { add("ai", m.text); speak(m.text); }
-  else if (m.type === "question") {
-    $("progress").textContent = `Sawaal ${m.index}/${m.total} · ${m.topic}`;
-    add("ai", m.text, m.follow_up ? "Follow-up" : m.topic); speak(m.text); setBusy(false);
-  }
-  else if (m.type === "thinking") { thinking = add("ai", "…", "soch raha hoon"); }
+  else if (m.type === "question") { add("ai", m.text, m.follow_up ? "Follow-up" : m.topic || ""); setBusy(false); speak(m.text, autoListen); }
+  else if (m.type === "request_resume") { add("ai", m.text); $("resumeBox").classList.remove("hidden"); setBusy(false); speak(m.text); }
+  else if (m.type === "thinking") { thinking = add("ai", "…", "Neha soch rahi hain"); }
   else if (m.type === "scorecard") showScore(m.data);
-  else if (m.type === "error") add("ai", "⚠ " + m.text);
+  else if (m.type === "error") { add("ai", "⚠ " + m.text); setBusy(false); }
 }
 function connect(onOpen) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws/interview?token=${token}` + (sessionId ? `&session=${sessionId}` : ""));
   ws.onmessage = e => onMsg(JSON.parse(e.data));
   ws.onopen = onOpen || null;
-  ws.onclose = e => { if (sessionId && e.code !== 4401) setTimeout(() => connect(), 1500); }; // auto-resume
+  ws.onclose = e => { if (sessionId && e.code !== 4401) setTimeout(() => connect(), 1500); };
 }
 $("startBtn").onclick = () => {
   const topics = [...document.querySelectorAll("#topics input:checked")].map(i => i.value);
-  $("setup").classList.add("hidden"); $("score").classList.add("hidden"); $("room").classList.remove("hidden"); $("log").innerHTML = "";
-  sessionId = null;
-  connect(() => ws.send(JSON.stringify({type: "start", topics, level: $("level").value, num_questions: +$("num").value})));
+  const name = $("cname").value.trim(); localStorage.setItem("cname", name);
+  $("setup").classList.add("hidden"); $("score").classList.add("hidden"); $("hist").classList.add("hidden");
+  $("room").classList.remove("hidden"); $("log").innerHTML = ""; sessionId = null;
+  connect(() => ws.send(JSON.stringify({type: "start", topics, level: $("level").value, duration_min: duration, name})));
 };
-function setBusy(b) { $("sendBtn").disabled = b; $("skipBtn").disabled = b; }
-$("sendBtn").onclick = () => {
+function setBusy(b) { ["sendBtn", "skipBtn", "rSend", "rSkip"].forEach(id => $(id).disabled = b); }
+function sendAnswer() {
+  if (listening) rec.stop();
   const text = $("answer").value.trim(); if (!text) return;
   add("me", text); $("answer").value = ""; setBusy(true); ws.send(JSON.stringify({type: "answer", text}));
-};
-$("answer").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("sendBtn").click(); });
-$("skipBtn").onclick = () => ws.send(JSON.stringify({type: "skip"}));
+}
+$("sendBtn").onclick = sendAnswer;
+$("answer").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendAnswer(); });
+$("skipBtn").onclick = () => { setBusy(true); ws.send(JSON.stringify({type: "skip"})); };
 $("endBtn").onclick = () => ws.send(JSON.stringify({type: "end"}));
+
+$("rSend").onclick = async () => {
+  const fd = new FormData();
+  if ($("rfile").files[0]) fd.append("file", $("rfile").files[0]);
+  else if ($("rlink").value.trim()) fd.append("link", $("rlink").value.trim());
+  else if ($("rtext").value.trim()) fd.append("text", $("rtext").value.trim());
+  else { $("rMsg").textContent = "PDF, link ya text daalo"; return; }
+  $("rMsg").textContent = "Upload ho raha hai..."; setBusy(true);
+  try {
+    const r = await api("/api/resume", {method: "POST", body: fd});
+    $("resumeBox").classList.add("hidden"); $("rMsg").textContent = "";
+    add("me", `📄 Resume share kiya (${r.source}, ${r.chars} characters)`);
+    ws.send(JSON.stringify({type: "resume_ready", resume_id: r.id}));
+  } catch (e) { $("rMsg").textContent = e.message; setBusy(false); }
+};
+$("rSkip").onclick = () => { $("resumeBox").classList.add("hidden"); add("me", "Abhi resume nahi hai."); setBusy(true); ws.send(JSON.stringify({type: "skip"})); };
 
 // Speech-to-text (Chrome/Edge). Text box always works as fallback.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, listening = false;
-if (!SR) { $("micBtn").disabled = true; $("micMsg").textContent = "Is browser mein mic support nahi, Chrome use karo"; }
-$("micBtn").onclick = () => {
-  if (listening) { rec.stop(); return; }
+if (!SR) { $("micBtn").disabled = true; $("micMsg").textContent = "Mic ke liye Chrome/Edge use karo"; }
+function startMic() {
+  if (!SR || listening) return;
   rec = new SR(); rec.lang = $("lang").value; rec.continuous = true; rec.interimResults = true;
   const base = $("answer").value;
-  rec.onresult = e => { $("answer").value = base + " " + [...e.results].map(r => r[0].transcript).join(" "); };
+  rec.onresult = e => { $("answer").value = (base + " " + [...e.results].map(r => r[0].transcript).join(" ")).trim(); };
   rec.onend = () => { listening = false; $("micBtn").classList.remove("mic-on"); $("micBtn").textContent = "🎤 Bolo"; };
   rec.onerror = e => { $("micMsg").textContent = "Mic error: " + e.error; };
-  speechSynthesis && speechSynthesis.cancel();
+  window.speechSynthesis && speechSynthesis.cancel();
   rec.start(); listening = true; $("micBtn").classList.add("mic-on"); $("micBtn").textContent = "■ Ruko";
-};
+}
+function autoListen() { if ($("handsfree").checked) startMic(); }
+$("micBtn").onclick = () => listening ? rec.stop() : startMic();
 
 function showScore(s) {
-  sessionId = null; $("room").classList.add("hidden");
+  sessionId = null; clearInterval(timerH); $("room").classList.add("hidden");
   const bars = Object.entries(s.topics).map(([t, v]) =>
-    `<div style="margin:6px 0"><div class="row"><span>${t}</span><b style="flex:0">${v}/10</b></div><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join("");
-  const qs = s.questions.map(q => `<tr><td>${q.question}</td><td><b>${q.score}</b>/10</td><td>${q.feedback}${q.missed.length ? "<br><small>Miss: " + q.missed.join("; ") + "</small>" : ""}</td></tr>`).join("");
+    `<div style="margin:6px 0"><div class="row"><span>${esc(t)}</span><b class="fit">${v}/10</b></div><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join("");
+  const kindName = {intro: "Intro", resume: "Resume", tech: "Technical"};
+  const qs = s.questions.map(q => `<tr><td><small>${kindName[q.kind] || q.kind}</small><br>${esc(q.question)}</td><td>${q.score === null ? "-" : `<b>${q.score}</b>/10`}</td><td>${esc(q.feedback)}${q.missed.length ? "<br><small>Miss: " + esc(q.missed.join("; ")) + "</small>" : ""}</td></tr>`).join("");
   $("score").innerHTML = `<h2 style="margin-top:0">Scorecard: ${s.overall}/10</h2>
-    <p>Sabse strong: <b>${s.strongest}</b> · Sabse kamzor: <b>${s.weakest}</b></p>${bars}
+    <p><small>${s.minutes_used} / ${s.duration_min} min · Resume discuss hua: ${s.resume_discussed ? "haan" : "nahi"}</small></p>
+    <p><b>Communication (intro):</b> ${esc(s.communication)}</p>
+    ${s.strongest ? `<p>Sabse strong: <b>${esc(s.strongest)}</b> · Sabse kamzor: <b>${esc(s.weakest)}</b></p>` : ""}${bars}
     <h3>Har sawaal</h3><table><tr><th>Sawaal</th><th>Score</th><th>Feedback</th></tr>${qs}</table>
-    <h3>Padhne ki list</h3><ul>${s.study_list.map(x => `<li>${x}</li>`).join("") || "<li>Sab cover hua!</li>"}</ul>
+    <h3>Padhne ki list</h3><ul>${s.study_list.map(x => `<li>${esc(x)}</li>`).join("") || "<li>Sab cover hua!</li>"}</ul>
     <button onclick="location.reload()">Naya interview</button>`;
   $("score").classList.remove("hidden"); loadHistory();
 }

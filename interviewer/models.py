@@ -28,3 +28,13 @@ class Interview(Base):
     scorecard: Mapped[dict] = mapped_column(JSON)
     transcript: Mapped[list] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Resume(Base):
+    """Resume text with emails/phones/links already removed."""
+    __tablename__ = "resumes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    text: Mapped[str] = mapped_column(String(13000))
+    source: Mapped[str] = mapped_column(String(10))  # pdf|link|text
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -1,94 +1,254 @@
-"""Interview state machine. Pure Python + JSON-serialisable state, so it can live in Redis
-and be resumed by any server process (e.g. after a WebSocket reconnect).
+"""Interview state machine, shaped like a real interview:
 
-    ASK question -> receive answer -> evaluate
-        weak answer and follow-ups left -> ASK follow-up (same question)
-        else -> next question, or FINISH with a scorecard
+  greeting + "apne baare mein batao" (intro)
+    -> ask for resume (upload / link / paste, or skip)
+    -> questions on the resume's projects (resume)
+    -> core-subject questions from the bank (tech)
+    -> "aapke koi sawaal?" (candidate_q) -> closing -> scorecard
+
+Time-boxed: the user picks 10/15/30/45 minutes; each phase gets a share of the time and the engine
+moves on when a phase runs out. Every answer gets at most `max_follow_ups` follow-ups.
+State is plain JSON (lives in Redis, survives reconnects). `now` is injectable for tests.
 """
 import time
 from collections import defaultdict
 
-from interviewer.bank import all_questions
+from interviewer import conductor
+from interviewer.bank import all_questions, pick
 from interviewer.config import get_settings
 from interviewer.evaluator import evaluate
+from interviewer.resume import project_lines
 
-INTRO = "Namaste! Main aapka interviewer hoon. {n} sawaal honge: {topics}. Aaram se, apne words mein jawab dijiye. Pehla sawaal:"
-
-
-def new_state(question_ids: list[str], topics: list[str], level: str) -> dict:
-    return {"qids": question_ids, "topics": topics, "level": level, "idx": 0, "follow_ups": 0,
-            "answers": [], "results": {}, "transcript": [], "done": False, "started": time.time()}
+# phase ends at this fraction of the total time
+PHASE_END = {"intro": 0.15, "resume": 0.45, "tech": 0.88, "candidate_q": 1.0}
 
 
-def _q(state) -> dict:
-    return all_questions()[state["qids"][state["idx"]]]
+def new_state(duration_min: int, topics: list[str], level: str, candidate: str, now: float | None = None) -> dict:
+    n_tech = max(2, duration_min // 4)
+    return {
+        "duration_min": duration_min, "topics": topics, "level": level, "candidate": candidate or "Candidate",
+        "started": now or time.time(), "phase": "intro", "done": False,
+        "resume_text": None, "resume_asked": [], "resume_target": max(1, round(duration_min / 12)),
+        "tech_qids": pick(topics, level, n_tech), "tech_idx": 0,
+        "current": None, "results": [], "transcript": [],
+    }
 
 
-def _ask(state, text: str, follow_up: bool) -> dict:
-    q = _q(state)
-    state["transcript"].append({"role": "interviewer", "qid": q["id"], "text": text, "follow_up": follow_up})
-    return {"type": "question", "text": text, "topic": q["topic"], "index": state["idx"] + 1,
-            "total": len(state["qids"]), "follow_up": follow_up}
+def _elapsed_frac(state, now):
+    return (now - state["started"]) / (state["duration_min"] * 60)
 
 
-def start(state) -> list[dict]:
-    intro = INTRO.format(n=len(state["qids"]), topics=", ".join(state["topics"]))
-    return [{"type": "say", "text": intro}, _ask(state, _q(state)["q"], False)]
+def minutes_left(state, now):
+    return state["duration_min"] - (now - state["started"]) / 60
 
 
-def _advance(state) -> list[dict]:
-    state["idx"] += 1
-    state["follow_ups"] = 0
-    state["answers"] = []
-    if state["idx"] >= len(state["qids"]):
-        state["done"] = True
-        return [{"type": "say", "text": "Bas itna hi. Shukriya! Aapka scorecard ready hai."},
-                {"type": "scorecard", "data": scorecard(state)}]
-    return [{"type": "say", "text": "Theek hai, agla sawaal."}, _ask(state, _q(state)["q"], False)]
+def _say(state, text, kind="say"):
+    state["transcript"].append({"role": "interviewer", "text": text, "phase": state["phase"]})
+    return {"type": kind, "text": text, "phase": state["phase"]}
 
 
-def answer(state, text: str) -> list[dict]:
+def _ask(state, kind, prompt, qid=None, spoken=None):
+    """spoken: what the interviewer actually says (may include a reaction before the question)."""
+    state["current"] = {"kind": kind, "prompt": prompt, "qid": qid, "answers": [], "follow_ups": 0}
+    msg = _say(state, spoken or prompt, "question")
+    if kind == "tech":
+        msg["topic"] = all_questions()[qid]["topic"]
+    return msg
+
+
+# ---------- planning: what comes next ----------
+def _next_item(state, now) -> dict:
+    """Pure: decides the next item without changing state. Returns {kind, prompt?, qid?, plan}."""
+    s = get_settings()
+    frac = _elapsed_frac(state, now)
+    cur = state["current"]["kind"] if state["current"] else None
+    if cur == "intro":
+        return {"kind": "resume_request",
+                "prompt": "Thanks! Ab kya aap apna resume share kar sakte hain? PDF upload, link, ya text paste, jo aasaan ho.",
+                "plan": "Thank them for the intro and ask them to share their resume (PDF upload, link or paste)."}
+    if cur in (None, "resume_request", "resume") and state["resume_text"] and frac < PHASE_END["resume"] \
+            and len(state["resume_asked"]) < state["resume_target"]:
+        return {"kind": "resume", "plan": "Ask ONE probing question about a different project/work item from their resume "
+                                          f"(not these: {state['resume_asked'] or 'none'})."}
+    if cur in (None, "resume_request", "resume", "tech") and state["tech_idx"] < len(state["tech_qids"]) \
+            and frac < PHASE_END["tech"]:
+        q = all_questions()[state["tech_qids"][state["tech_idx"]]]
+        intro = "Ab thode core concepts pe chalte hain. " if cur != "tech" else ""
+        return {"kind": "tech", "qid": q["id"], "prompt": q["q"],
+                "plan": f"{'Transition to core CS questions. ' if cur != 'tech' else ''}Ask this question in your own words: \"{q['q']}\"",
+                "template": intro + q["q"]}
+    if cur != "candidate_q":
+        return {"kind": "candidate_q", "prompt": "Mere taraf se itna hi. Aapke koi sawaal hain humse?",
+                "plan": "Wrap up the questions and ask if the candidate has any questions for you."}
+    return {"kind": "close", "plan": f"Answer their question briefly and honestly (this is a practice interview, "
+                                     f"you are an AI interviewer named {s.interviewer_name}), thank them, and close warmly."}
+
+
+def start(state, now=None) -> list[dict]:
+    s = get_settings()
+    d = state["duration_min"]
+    hello = (f"Namaste {state['candidate']}! Main {s.interviewer_name} hoon, aaj aapka {d} minute ka interview loongi. "
+             f"Pehle aapke baare mein thoda jaanenge, phir aapke resume aur projects pe baat, uske baad kuch "
+             f"{', '.join(state['topics'])} ke sawaal, aur end mein aap mujhse kuch bhi pooch sakte hain. Relax rahiye.")
+    return [_say(state, hello), _ask(state, "intro", "Chaliye shuru karte hain. Apne baare mein batayiye: experience, abhi kya kaam kar rahe hain, aur kya dhoondh rahe hain?")]
+
+
+def _commit_next(state, nxt, spoken=None, now=None) -> list[dict]:
+    kind = nxt["kind"]
+    if kind == "resume_request":
+        state["phase"] = "resume"
+        state["current"] = {"kind": "resume_request", "prompt": nxt["prompt"], "answers": [], "follow_ups": 0}
+        return [_say(state, spoken or nxt["prompt"], "request_resume")]
+    if kind == "resume":
+        state["phase"] = "resume"
+        q = spoken
+        if not q:
+            q = conductor.llm_resume_question(state, state["resume_asked"]) if get_settings().gemini_api_key else None
+        if not q:
+            lines = [l for l in project_lines(state["resume_text"]) if l not in state["resume_asked"]]
+            line = lines[0] if lines else None
+            q = (f"Aapke resume mein likha hai: \"{line}\". Isme aapka exact role kya tha, aur sabse mushkil problem kya aayi?"
+                 if line else "Apne resume ka sabse proud project batayiye. Usme aapka role aur sabse mushkil technical problem kya thi?")
+            state["resume_asked"].append(line or "proud project")
+        else:
+            state["resume_asked"].append(q[:80])
+        return [_ask(state, "resume", q)]
+    if kind == "tech":
+        state["phase"] = "tech"
+        state["tech_idx"] += 1
+        return [_ask(state, "tech", nxt["prompt"], nxt["qid"], spoken or nxt.get("template"))]
+    if kind == "candidate_q":
+        state["phase"] = "candidate_q"
+        return [_ask(state, "candidate_q", nxt["prompt"], spoken=spoken)]
+    # close
+    state["phase"] = "done"
+    state["done"] = True
+    bye = spoken or "Shukriya, aapse baat karke accha laga! Aapka scorecard neeche hai. All the best!"
+    return [_say(state, bye), {"type": "scorecard", "data": scorecard(state, now)}]
+
+
+def _fallback_eval(item) -> dict:
+    """No LLM: keyword rubric for bank questions, simple length/structure signal otherwise."""
+    if item["kind"] == "tech":
+        ev = evaluate(all_questions()[item["qid"]], item["answers"])
+        return {**ev, "action": "follow_up" if ev["follow_up"] else "next", "say": ev["follow_up"]}
+    words = len(" ".join(item["answers"]).split())
+    if item["kind"] == "resume":
+        score = 3 if words < 25 else 5 if words < 60 else 7
+        weak = words < 40
+        return {"score": score, "covered": [], "feedback": f"Jawab {words} words ka tha (offline mode: depth judge nahi hui).",
+                "action": "follow_up" if weak else "next", "mode": "basic",
+                "say": "Thoda aur detail mein batayiye: aapne khud kya banaya, kaunsi technology, aur result kya raha?" if weak else None}
+    fb = "Intro short tha, 60-90 second ka structured intro practice karo." if words < 40 else "Intro theek tha."
+    return {"score": None, "covered": [], "feedback": fb if item["kind"] == "intro" else "", "action": "next",
+            "mode": "basic", "say": None}
+
+
+def answer(state, text: str, now=None) -> list[dict]:
+    now = now or time.time()
     if state["done"]:
         return [{"type": "error", "text": "Interview khatam ho chuka hai."}]
+    item = state["current"]
+    if item["kind"] == "resume_request":
+        # they typed instead of uploading: treat long text as the resume itself, short text as "no resume"
+        return provide_resume(state, text if len(text.split()) > 40 else None, now)
     text = text.strip()[:4000]
-    q = _q(state)
-    state["answers"].append(text)
-    state["transcript"].append({"role": "candidate", "qid": q["id"], "text": text})
+    item["answers"].append(text)
+    state["transcript"].append({"role": "candidate", "text": text, "phase": state["phase"]})
+
+    s = get_settings()
+    nxt = _next_item(state, now)
+    if minutes_left(state, now) <= 0 and item["kind"] != "candidate_q":
+        nxt = {"kind": "candidate_q", "prompt": "Time almost ho gaya hai. Aapke koi sawaal hain humse?",
+               "plan": "Time is up: thank them and ask if they have any questions for you."}
+    follow_left = s.max_follow_ups - item["follow_ups"] if item["kind"] in ("resume", "tech") else 0
+    rubric = [p["p"] for p in all_questions()[item["qid"]]["points"]] if item["kind"] == "tech" else None
+
     t0 = time.perf_counter()
-    ev = evaluate(q, state["answers"])
-    ev["eval_ms"] = round((time.perf_counter() - t0) * 1000, 1)
-    state["results"][q["id"]] = ev  # latest evaluation covers all answers to this question
-    if ev["follow_up"] and ev["score"] < 8 and state["follow_ups"] < get_settings().max_follow_ups:
-        state["follow_ups"] += 1
-        return [_ask(state, ev["follow_up"], True)]
-    return _advance(state)
+    turn = conductor.llm_turn(state, item, nxt["plan"], minutes_left(state, now), rubric, follow_left) \
+        if s.gemini_api_key else None
+    if turn is None:
+        turn = _fallback_eval(item)
+        if turn["action"] == "follow_up" and follow_left <= 0:
+            turn["action"] = "next"
+    turn["eval_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+
+    if turn["action"] == "follow_up" and turn.get("say"):
+        item["follow_ups"] += 1
+        item["last_eval"] = turn
+        state["transcript"].append({"role": "interviewer", "text": turn["say"], "phase": state["phase"]})
+        return [{"type": "question", "text": turn["say"], "phase": state["phase"], "follow_up": True}]
+
+    _record(state, item, turn)
+    spoken = turn.get("say") if turn.get("mode") == "gemini" else None
+    return _commit_next(state, nxt, spoken, now)
 
 
-def skip(state) -> list[dict]:
+def _record(state, item, ev):
+    if item["kind"] not in ("intro", "resume", "tech"):
+        return
+    q = all_questions().get(item.get("qid") or "", {})
+    missed = [p["p"] for i, p in enumerate(q.get("points", [])) if i not in ev.get("covered", [])]
+    state["results"].append({"kind": item["kind"], "prompt": item["prompt"], "topic": q.get("topic"),
+                             "score": ev.get("score"), "feedback": ev.get("feedback", ""), "missed": missed,
+                             "mode": ev.get("mode"), "eval_ms": ev.get("eval_ms")})
+
+
+def provide_resume(state, resume_text: str | None, now=None) -> list[dict]:
+    now = now or time.time()
+    if not state["current"] or state["current"]["kind"] != "resume_request":
+        return [{"type": "error", "text": "Abhi resume nahi maanga gaya."}]
+    state["resume_text"] = resume_text
+    ack = "Thanks, resume mil gaya. " if resume_text else "Koi baat nahi, bina resume ke aage badhte hain. "
+    msgs = _commit_next(state, _next_item(state, now), None, now)
+    for m in msgs:
+        if m["type"] == "question":
+            m["text"] = ack + m["text"]
+            state["transcript"][-1]["text"] = m["text"]
+            break
+    return msgs
+
+
+def skip(state, now=None) -> list[dict]:
+    now = now or time.time()
     if state["done"]:
         return []
-    q = _q(state)
-    state["results"].setdefault(q["id"], {"covered": [], "score": 0, "feedback": "Skip kiya.", "mode": "skip"})
-    return _advance(state)
+    item = state["current"]
+    if item["kind"] == "resume_request":
+        return provide_resume(state, None, now)
+    if item["kind"] in ("resume", "tech"):
+        _record(state, item, {"score": 0, "feedback": "Skip kiya.", "mode": "skip"})
+    return _commit_next(state, _next_item(state, now), None, now)
 
 
-def scorecard(state) -> dict:
-    bank = all_questions()
-    per_q, by_topic = [], defaultdict(list)
-    study = []
-    asked = state["qids"][: min(state["idx"] + 1, len(state["qids"]))]  # "End" early: unasked ones don't count
-    for qid in asked:
-        q = bank[qid]
-        r = state["results"].get(qid, {"covered": [], "score": 0, "feedback": "Jawab nahi diya.", "mode": "none"})
-        missed = [p["p"] for i, p in enumerate(q["points"]) if i not in r["covered"]]
-        per_q.append({"id": qid, "topic": q["topic"], "question": q["q"], "score": r["score"],
-                      "feedback": r["feedback"], "missed": missed, "mode": r.get("mode")})
-        by_topic[q["topic"]].append(r["score"])
-        study += [f"{q['topic']}: {m}" for m in missed]
-    topics = {t: round(sum(s) / len(s), 1) for t, s in by_topic.items()}
-    overall = round(sum(x["score"] for x in per_q) / len(per_q), 1) if per_q else 0
-    evals = [r["eval_ms"] for r in state["results"].values() if r.get("eval_ms") is not None]
-    return {"overall": overall, "topics": topics, "questions": per_q, "study_list": study[:12],
-            "strongest": max(topics, key=topics.get) if topics else None,
-            "weakest": min(topics, key=topics.get) if topics else None,
-            "avg_eval_ms": round(sum(evals) / len(evals), 1) if evals else None}
+def end(state, now=None) -> list[dict]:
+    state["done"] = True
+    state["phase"] = "done"
+    return [{"type": "scorecard", "data": scorecard(state, now)}]
+
+
+def scorecard(state, now=None) -> dict:
+    now = now or time.time()
+    res = state["results"]
+    scored = [r for r in res if r["score"] is not None]
+    by_topic = defaultdict(list)
+    for r in scored:
+        by_topic[r["topic"] or ("Resume / projects" if r["kind"] == "resume" else "Other")].append(r["score"])
+    topics = {t: round(sum(v) / len(v), 1) for t, v in by_topic.items()}
+    intro = next((r for r in res if r["kind"] == "intro"), None)
+    evals = [r["eval_ms"] for r in res if r.get("eval_ms")]
+    study = [f"{r['topic']}: {m}" for r in res if r["kind"] == "tech" for m in r["missed"]]
+    return {
+        "overall": round(sum(r["score"] for r in scored) / len(scored), 1) if scored else 0,
+        "topics": topics,
+        "communication": intro["feedback"] if intro else "Intro nahi hua.",
+        "resume_discussed": bool(state["resume_text"]),
+        "questions": [{"kind": r["kind"], "question": r["prompt"], "score": r["score"], "feedback": r["feedback"],
+                       "missed": r["missed"], "mode": r["mode"]} for r in res],
+        "study_list": study[:12],
+        "strongest": max(topics, key=topics.get) if topics else None,
+        "weakest": min(topics, key=topics.get) if topics else None,
+        "minutes_used": round(min(state["duration_min"], (now - state["started"]) / 60), 1),
+        "duration_min": state["duration_min"],
+        "avg_eval_ms": round(sum(evals) / len(evals), 1) if evals else None,
+    }

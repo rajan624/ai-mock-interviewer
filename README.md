@@ -1,5 +1,9 @@
 # AI Mock Interviewer (live)
 
+**Live demo:** https://ai-mock-interviewer-egfo.onrender.com (running in offline keyword mode, without Gemini)
+
+_Free hosting: the first request after a quiet spell can take about a minute, and demo data resets on restart (the live copy uses SQLite)._
+
 **An AI interviewer that runs a real-feeling interview, in English.** You pick how long it should be (10, 15, 30
 or 45 minutes). The interviewer (Neha, or Rahul) greets you, asks you to introduce yourself, asks for your resume (PDF,
 link or pasted text), questions you about your own projects, then moves to core subjects (DBMS, OS, CN, OOPS,
